@@ -1689,6 +1689,7 @@ function friendlyNotes(raw, version){
     if (/ESP32 boards with GitHub/i.test(l)) return false;
     if (/Baseline USB builds/i.test(l)) return false;
     if (/Install from the device/i.test(l)) return false;
+    if (/Install from the dashboard/i.test(l)) return false;
     if (/OTA package/i.test(l)) return false;
     return true;
   }).map(l=>l.replace(/^[-*•]\s+/, '• '));
