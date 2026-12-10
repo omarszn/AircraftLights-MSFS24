@@ -789,6 +789,10 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   .topbar-right a { color:var(--muted); font-size:0.68rem; text-decoration:none; border-bottom:1px solid transparent; transition:0.15s; align-self:center; }
   .topbar-right a:hover { color:#58a6ff; border-bottom-color:#58a6ff; }
   .badge { font-size:0.7rem; padding:2px 9px; border-radius:12px; background:#1f2937; color:var(--green); border:1px solid var(--border); transition:0.2s; }
+  .link-badge { font-size:0.7rem; padding:2px 9px; border-radius:12px; border:1px solid var(--border); font-weight:600; transition:0.2s; }
+  .link-badge.online { background:#12261a; color:var(--green); border-color:#238636; }
+  .link-badge.offline { background:#2a1214; color:#f85149; border-color:#8b2e2e; }
+  .link-badge.checking { background:#1f2937; color:var(--muted); }
   .grid { flex:1; min-height:0; display:grid; grid-template-columns:1.08fr 1fr; gap:11px; }
   .col { display:flex; flex-direction:column; gap:11px; min-height:0; }
   .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:10px 14px; display:flex; flex-direction:column; justify-content:space-between; }
@@ -815,7 +819,9 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   .val { width:46px; text-align:right; font-variant-numeric:tabular-nums; font-size:0.74rem; color:var(--muted); }
   .fw-bar { height:8px; background:#21262d; border:1px solid var(--border); border-radius:6px; overflow:hidden; margin:6px 0; max-width:420px; }
   .fw-fill { height:100%; width:0%; background:var(--accent); transition:width 0.2s ease; }
-  .fw-notes { margin:6px 0 8px; padding:8px 10px; max-height:90px; overflow:auto; background:#0d1117; border:1px solid var(--border); border-radius:7px; color:var(--muted); font-size:0.68rem; white-space:pre-wrap; line-height:1.35; max-width:420px; }
+  .fw-notes { margin:6px 0 8px; padding:10px 12px; max-width:420px; background:linear-gradient(180deg,#121821 0%,#0d1117 100%); border:1px solid var(--border); border-radius:8px; }
+  .fw-notes-label { font-size:0.65rem; letter-spacing:0.06em; text-transform:uppercase; color:#58a6ff; margin-bottom:6px; font-weight:600; }
+  .fw-notes-body { color:#c9d1d9; font-size:0.72rem; white-space:pre-wrap; line-height:1.45; max-height:88px; overflow:auto; }
   .fw-spin { display:inline-block; width:11px; height:11px; border:2px solid rgba(139,148,158,0.35); border-top-color:var(--accent); border-radius:50%; animation:fwspin .7s linear infinite; vertical-align:-2px; margin-right:6px; }
   @keyframes fwspin { to { transform:rotate(360deg); } }
   @media (max-width: 860px) {
@@ -831,7 +837,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
 <div class="shell">
   <div class="topbar">
     <div class="topbar-left">
-      <h1>MSFS 2024 Exterior Lights <span class="badge" id="statusBadge">SAVED IN FLASH</span></h1>
+      <h1>MSFS 2024 Exterior Lights <span class="link-badge checking" id="linkBadge">…</span> <span class="badge" id="statusBadge">SAVED IN FLASH</span></h1>
       <span class="sub">ESP32-S3 5-Channel Hardware &amp; Live Browser Simulator (UDP :4210)</span>
     </div>
     <div class="topbar-right">
@@ -839,7 +845,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
         <div style="color:var(--muted);font-size:0.68rem;">Version <strong id="fwVer" style="color:var(--text);">…</strong> <span id="fwUpdMsg"></span></div>
         <div id="fwUpdPanel" style="display:none;text-align:left;">
           <div id="fwUpdTitle" style="font-size:0.78rem;color:var(--text);margin-top:6px;font-weight:600;"></div>
-          <div class="fw-notes" id="fwNotes" style="display:none;"></div>
+          <div class="fw-notes" id="fwNotes" style="display:none;"><div class="fw-notes-label">What&apos;s new</div><div class="fw-notes-body" id="fwNotesBody"></div></div>
           <div class="fw-bar" id="fwBarWrap" style="display:none;"><div class="fw-fill" id="fwBar"></div></div>
           <div id="fwProgRow" style="display:none;font-size:0.7rem;color:var(--muted);margin:4px 0 8px;"><span class="fw-spin" id="fwSpin"></span><span id="fwProgText"></span></div>
           <button type="button" id="btnFwApply" style="flex:0 0 auto;padding:5px 12px;font-size:0.72rem;">Update</button>
@@ -1330,7 +1336,15 @@ function matchAircraftFromConfig(){
   activeAircraft = '';
 }
 
+function setLinkOnline(on){
+  const el = document.getElementById('linkBadge');
+  if (!el) return;
+  el.textContent = on ? 'Online' : 'Offline';
+  el.className = 'link-badge ' + (on ? 'online' : 'offline');
+}
+
 fetch('/config', { cache: 'no-store' }).then(r=>r.json()).then(c=>{
+  setLinkOnline(true);
   st.man = c.man; st.nav = c.nav; st.beacon = c.bcn; st.strobe = c.str;
   st.sync = c.sync; st.alt = c.alt; st.mtim = c.mtim;
   sCnt.value = c.cnt; sCyc.value = c.sc; sPls.value = c.sp;
@@ -1342,7 +1356,7 @@ fetch('/config', { cache: 'no-store' }).then(r=>r.json()).then(c=>{
   if (fv && c.fw) fv.textContent = c.fw;
   matchAircraftFromConfig();
   upd(false);
-}).catch(()=>upd(false));
+}).catch(()=>{ setLinkOnline(false); upd(false); });
 
 (function(){
   const btn = document.getElementById('btnFwCheck');
@@ -1358,11 +1372,32 @@ fetch('/config', { cache: 'no-store' }).then(r=>r.json()).then(c=>{
   if (!btn || !msg) return;
   let pollTimer = null;
 
-  function showNotes(text){
-    const t = (text || '').replace(/\\n/g, '\n').trim();
-    if (!t) { notes.style.display = 'none'; notes.textContent = ''; return; }
+  function friendlyNotes(raw, version){
+    const lines = (raw || '').replace(/\\n/g, '\n').split('\n').map(l=>l.trim()).filter(l=>{
+      if (!l) return false;
+      if (/^#+\s*/.test(l) && /what'?s new/i.test(l)) return false;
+      if (/automatic ota build/i.test(l)) return false;
+      if (/commit\s*`?[0-9a-f]{7,}/i.test(l)) return false;
+      if (/[0-9a-f]{40}/i.test(l)) return false;
+      if (/AircraftLights\.ino\.bin/i.test(l)) return false;
+      if (/\/releases\/latest/i.test(l)) return false;
+      if (/ESP32 boards with GitHub/i.test(l)) return false;
+      if (/Baseline USB builds/i.test(l)) return false;
+      if (/Install from the device/i.test(l)) return false;
+      if (/OTA package/i.test(l)) return false;
+      return true;
+    }).map(l=>l.replace(/^[-*•]\s+/, '• '));
+    if (!lines.length) {
+      return 'Version ' + (version || 'new') + ' is ready to install.\nBug fixes and improvements.';
+    }
+    return lines.join('\n');
+  }
+
+  function showNotes(text, version){
+    const body = document.getElementById('fwNotesBody');
+    const t = friendlyNotes(text, version);
     notes.style.display = 'block';
-    notes.textContent = t;
+    if (body) body.textContent = t; else notes.textContent = t;
   }
 
   function paintUpdate(d){
@@ -1374,7 +1409,7 @@ fetch('/config', { cache: 'no-store' }).then(r=>r.json()).then(c=>{
       title.textContent = d.busy
         ? ('Updating to version ' + (d.remote || '…'))
         : ('Update to version ' + (d.remote || '…'));
-      showNotes(d.notes);
+      showNotes(d.notes, d.remote);
       btnApply.style.display = d.busy ? 'none' : 'inline-flex';
       btnApply.textContent = 'Update to version ' + (d.remote || '');
     } else {
@@ -1441,13 +1476,17 @@ fetch('/config', { cache: 'no-store' }).then(r=>r.json()).then(c=>{
 })();
 
 setInterval(()=>{
-  if (!st.man && !syncInFlight && !syncTimer) {
-    fetch('/state', { cache: 'no-store' }).then(r=>r.json()).then(d=>{
+  fetch('/state', { cache: 'no-store' }).then(r=>{
+    if (!r.ok) throw 0;
+    return r.json();
+  }).then(d=>{
+    setLinkOnline(true);
+    if (!st.man && !syncInFlight && !syncTimer) {
       st.nav = d.nav; st.beacon = d.bcn; st.strobe = d.str;
       applyUiLabels();
-    }).catch(()=>{});
-  }
-}, 250);
+    }
+  }).catch(()=>setLinkOnline(false));
+}, 2000);
 
 requestAnimationFrame(renderLoop);
 </script>
@@ -1491,7 +1530,9 @@ const char UPDATE_HTML[] PROGMEM = R"rawliteral(
   @keyframes spin { to { transform:rotate(360deg); } }
   .toggle { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; font-size:0.82rem; }
   .hint { font-size:0.72rem; color:var(--muted); margin-top:12px; line-height:1.4; }
-  #ghNotes { display:none; margin:0 0 12px; padding:10px 12px; max-height:140px; overflow:auto; background:#0d1117; border:1px solid var(--border); border-radius:8px; color:var(--muted); font-size:0.75rem; white-space:pre-wrap; line-height:1.4; }
+  #ghNotes { display:none; margin:0 0 12px; padding:12px 14px; background:linear-gradient(180deg,#121821 0%,#0d1117 100%); border:1px solid var(--border); border-radius:8px; }
+  #ghNotes .fw-notes-label { font-size:0.65rem; letter-spacing:0.06em; text-transform:uppercase; color:#58a6ff; margin-bottom:6px; font-weight:600; }
+  #ghNotes .fw-notes-body { color:#c9d1d9; font-size:0.78rem; white-space:pre-wrap; line-height:1.45; max-height:120px; overflow:auto; }
   #ghProgWrap { display:none; margin-bottom:12px; }
   #ghProgLabel { font-size:0.78rem; color:var(--muted); margin-bottom:6px; display:flex; align-items:center; gap:8px; }
   .field { margin-bottom:10px; }
@@ -1530,7 +1571,7 @@ const char UPDATE_HTML[] PROGMEM = R"rawliteral(
         <button type="button" id="btnAuto" class="secondary" style="flex:0 0 auto;padding:6px 10px;font-size:0.75rem;">Auto: …</button>
       </div>
       <div id="ghMsg">Loading…</div>
-      <div id="ghNotes"></div>
+      <div id="ghNotes"><div class="fw-notes-label">What&apos;s new</div><div class="fw-notes-body" id="ghNotesBody"></div></div>
       <div id="ghProgWrap">
         <div id="ghProgLabel"><span class="spin" id="ghProgSpin"></span><span id="ghProgText">Preparing…</span></div>
         <div class="bar"><div class="fill" id="ghFill"></div></div>
@@ -1573,11 +1614,32 @@ const ghFill = document.getElementById('ghFill');
 let autoOn = 1;
 let pollTimer = null;
 
-function showNotes(text){
-  const t = (text || '').replace(/\\n/g, '\n').trim();
-  if (!t) { ghNotes.style.display = 'none'; ghNotes.textContent = ''; return; }
+function friendlyNotes(raw, version){
+  const lines = (raw || '').replace(/\\n/g, '\n').split('\n').map(l=>l.trim()).filter(l=>{
+    if (!l) return false;
+    if (/^#+\s*/.test(l) && /what'?s new/i.test(l)) return false;
+    if (/automatic ota build/i.test(l)) return false;
+    if (/commit\s*`?[0-9a-f]{7,}/i.test(l)) return false;
+    if (/[0-9a-f]{40}/i.test(l)) return false;
+    if (/AircraftLights\.ino\.bin/i.test(l)) return false;
+    if (/\/releases\/latest/i.test(l)) return false;
+    if (/ESP32 boards with GitHub/i.test(l)) return false;
+    if (/Baseline USB builds/i.test(l)) return false;
+    if (/Install from the device/i.test(l)) return false;
+    if (/OTA package/i.test(l)) return false;
+    return true;
+  }).map(l=>l.replace(/^[-*•]\s+/, '• '));
+  if (!lines.length) {
+    return 'Version ' + (version || 'new') + ' is ready to install.\nBug fixes and improvements.';
+  }
+  return lines.join('\n');
+}
+
+function showNotes(text, version){
+  const body = document.getElementById('ghNotesBody');
+  const t = friendlyNotes(text, version);
   ghNotes.style.display = 'block';
-  ghNotes.textContent = t;
+  if (body) body.textContent = t; else ghNotes.textContent = t;
 }
 
 function paintGh(d){
@@ -1590,7 +1652,7 @@ function paintGh(d){
   const fail = !d.ok || (d.msg||'').toLowerCase().indexOf('fail')>=0 || (d.msg||'').indexOf('Set GH_')>=0;
   ghMsg.className = fail ? 'err' : ((d.msg||'').indexOf('Up to date')>=0 || (d.msg||'').indexOf('Update to version')>=0 || d.busy ? 'ok' : '');
   ghMsg.textContent = d.busy ? ('Updating to version ' + (d.remote||'') + '…') : (d.msg || '');
-  showNotes(d.notes);
+  if (d.newer || d.busy) showNotes(d.notes, d.remote); else { ghNotes.style.display = 'none'; }
   if (d.busy && d.pct >= 0) {
     ghProgWrap.style.display = 'block';
     ghFill.style.width = Math.max(0, Math.min(100, d.pct)) + '%';
