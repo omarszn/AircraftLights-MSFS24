@@ -552,7 +552,8 @@ String configJson() {
   s += "\"cap\":"  + String(cfgCap)  + ",";
   s += "\"ghauto\":" + String(cfgGhAuto) + ",";
   s += "\"fw\":\"" + String(FW_VERSION) + "\",";
-  s += "\"ghok\":" + String(githubConfigured() ? 1 : 0);
+  s += "\"ghok\":" + String(githubConfigured() ? 1 : 0) + ",";
+  s += "\"now\":" + String(millis());
   s += "}";
   return s;
 }
@@ -589,7 +590,9 @@ String stateJson() {
   String s = "{";
   s += "\"nav\":" + String(cfgNav) + ",";
   s += "\"bcn\":" + String(cfgBcn) + ",";
-  s += "\"str\":" + String(cfgStr);
+  s += "\"str\":" + String(cfgStr) + ",";
+  s += "\"now\":" + String(millis()) + ",";
+  s += "\"man\":" + String(cfgMan);
   s += "}";
   return s;
 }
@@ -1109,6 +1112,18 @@ let saveBadgeTimer = null;
 let syncTimer = null;
 let syncInFlight = false;
 let syncPending = false;
+let espClockOffset = null; // espMillis ≈ performance.now() + espClockOffset
+
+function applyEspClock(espNow, tSend, tRecv){
+  if (typeof espNow !== 'number') return;
+  const rtt = Math.max(0, tRecv - tSend);
+  const sample = (espNow + rtt / 2) - tRecv;
+  espClockOffset = (espClockOffset == null) ? sample : (espClockOffset * 0.72 + sample * 0.28);
+}
+
+function espNowMs(){
+  return Math.floor(performance.now() + (espClockOffset || 0));
+}
 
 const AIRCRAFT = {
   // Boeing: typically single wingtip flash ~50 FPM; beacon independent ~60 FPM (often unsynced to strobes)
@@ -1256,7 +1271,9 @@ function flushSync(){
           + `&sync=${st.sync}&alt=${st.alt}&cnt=${sCnt.value}&mtim=${st.mtim}`
           + `&nl=${bNavL.value}&nr=${bNavR.value}&sl=${bStrL.value}&sr=${bStrR.value}&bc=${bBcn.value}&cap=${bCap.value}`
           + `&sc=${sCyc.value}&sp=${sPls.value}&bc2=${bCyc.value}&bp=${bPls.value}`;
-  fetch(q, { cache: 'no-store' }).then(()=>{
+  const tSend = performance.now();
+  fetch(q, { cache: 'no-store' }).then(r=>r.json().catch(()=>({})).then(d=>({d, tRecv: performance.now()}))).then(({d, tRecv})=>{
+    if (d && typeof d.now === 'number') applyEspClock(d.now, tSend, tRecv);
     clearTimeout(saveBadgeTimer);
     saveBadgeTimer = setTimeout(()=>{
       statusEl.innerText = 'SAVED IN FLASH';
@@ -1313,7 +1330,8 @@ function paintSvgLed(haloId, dotId, txtId, label, pct, color){
 }
 
 function renderLoop(){
-  const t = performance.now(), cap = Number(bCap.value) / 100;
+  // Match ESP lighting phase: same millis() timeline as updateLightingPattern()
+  const t = espNowMs(), cap = Number(bCap.value) / 100;
   const pNavL = st.nav ? Math.round(Number(bNavL.value) * cap) : 0;
   const pNavR = st.nav ? Math.round(Number(bNavR.value) * cap) : 0;
 
@@ -1369,8 +1387,11 @@ function setLinkOnline(on){
   el.className = 'link-badge ' + (on ? 'online' : 'offline');
 }
 
-fetch('/config', { cache: 'no-store' }).then(r=>r.json()).then(c=>{
+(()=>{
+  const tSend = performance.now();
+  fetch('/config', { cache: 'no-store' }).then(r=>r.json().then(c=>({c, tRecv: performance.now()}))).then(({c, tRecv})=>{
   setLinkOnline(true);
+  applyEspClock(c.now, tSend, tRecv);
   st.man = c.man; st.nav = c.nav; st.beacon = c.bcn; st.strobe = c.str;
   st.sync = c.sync; st.alt = c.alt; st.mtim = c.mtim;
   sCnt.value = c.cnt; sCyc.value = c.sc; sPls.value = c.sp;
@@ -1383,6 +1404,7 @@ fetch('/config', { cache: 'no-store' }).then(r=>r.json()).then(c=>{
   matchAircraftFromConfig();
   upd(false);
 }).catch(()=>{ setLinkOnline(false); upd(false); });
+})();
 
 (function(){
   const btn = document.getElementById('btnFwCheck');
@@ -1510,17 +1532,20 @@ fetch('/config', { cache: 'no-store' }).then(r=>r.json()).then(c=>{
 })();
 
 setInterval(()=>{
+  const tSend = performance.now();
   fetch('/state', { cache: 'no-store' }).then(r=>{
     if (!r.ok) throw 0;
-    return r.json();
-  }).then(d=>{
+    return r.json().then(d=>({d, tRecv: performance.now()}));
+  }).then(({d, tRecv})=>{
     setLinkOnline(true);
+    applyEspClock(d.now, tSend, tRecv);
     if (!st.man && !syncInFlight && !syncTimer) {
       st.nav = d.nav; st.beacon = d.bcn; st.strobe = d.str;
+      if (typeof d.man === 'number') st.man = d.man;
       applyUiLabels();
     }
   }).catch(()=>setLinkOnline(false));
-}, 2000);
+}, 180);
 
 requestAnimationFrame(renderLoop);
 </script>
@@ -2261,10 +2286,10 @@ void handleSet() {
 
   flashDirty = true;
   lastChangeMs = millis();
-  updateLightingPattern(lastChangeMs);
+  updateLightingPattern(millis());
 
   server.sendHeader("Cache-Control", "no-store");
-  server.send(200, "text/plain", "OK");
+  server.send(200, "application/json", String("{\"ok\":1,\"now\":") + millis() + "}");
 }
 
 void handleUdp() {
