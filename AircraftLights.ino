@@ -35,8 +35,10 @@ uint32_t portalTeardownAt = 0;
 DNSServer dnsServer;
 
 // ==================================================
-// 1b. GITHUB OTA (auto-update from Releases)
+// 1b. GITHUB OTA (opt-in online updates from Releases)
 // ==================================================
+// Default is local-only (air-gapped): no GitHub contact unless the user
+// disables Local only in Settings. Manual .bin upload always works offline.
 // CI injects -DFW_VERSION=\"1.2.N\" on each push. USB / local builds use 1.2.0 below.
 #ifndef FW_VERSION
 #define FW_VERSION "1.2.0"
@@ -88,7 +90,9 @@ int cfgSl   = 100;
 int cfgSr   = 100;
 int cfgBc   = 90;
 int cfgCap  = 85;
-int cfgGhAuto = 1; // auto-check GitHub Releases
+int cfgGhLocal = 1;      // 1 = air-gapped: never contact GitHub (default)
+int cfgGhAutoCheck = 0;  // periodic GitHub check (requires Local only OFF)
+int cfgGhAutoUpdate = 0; // auto-download+flash when newer (requires auto-check)
 
 bool flashDirty = false;
 uint32_t lastChangeMs = 0;
@@ -96,7 +100,7 @@ bool otaBusy = false;
 bool otaReady = false;
 uint32_t lastGhCheckMs = 0;
 bool ghFirstCheckDone = false;
-String ghLastMsg = "Not checked yet";
+String ghLastMsg = "Local only — online updates disabled";
 String ghRemoteVersion = "";
 String ghReleaseNotes = "";
 String ghPendingBinUrl = "";
@@ -351,6 +355,11 @@ bool startGithubOtaApply() {
 
 // applyIfNewer=true starts background download+flash when remote tag != FW_VERSION
 bool checkGithubOta(bool applyIfNewer) {
+  if (cfgGhLocal) {
+    ghLastMsg = "Local only — online updates disabled";
+    Serial.println("GitHub OTA: blocked (local-only / air-gapped)");
+    return false;
+  }
   String tag, binUrl, notes, err;
   if (!fetchGithubLatest(tag, binUrl, notes, err)) {
     ghLastMsg = err;
@@ -394,7 +403,9 @@ void savePrefs() {
   prefs.putInt("sr",   cfgSr);
   prefs.putInt("bc",   cfgBc);
   prefs.putInt("cap",  cfgCap);
-  prefs.putInt("ghauto", cfgGhAuto);
+  prefs.putInt("ghlag", cfgGhLocal);
+  prefs.putInt("ghchk", cfgGhAutoCheck);
+  prefs.putInt("ghupd", cfgGhAutoUpdate);
   prefs.end();
   flashDirty = false;
 }
@@ -466,7 +477,21 @@ void loadPrefs() {
   cfgSr   = prefs.getInt("sr",   cfgSr);
   cfgBc   = prefs.getInt("bc",   cfgBc);
   cfgCap  = prefs.getInt("cap",  cfgCap);
-  cfgGhAuto = prefs.getInt("ghauto", cfgGhAuto) ? 1 : 0;
+  // Secure defaults: local-only. Old "ghauto" is ignored so devices stay air-gapped
+  // until the user explicitly enables online updates in Settings.
+  cfgGhLocal = prefs.getInt("ghlag", 1) ? 1 : 0;
+  cfgGhAutoCheck = prefs.getInt("ghchk", 0) ? 1 : 0;
+  cfgGhAutoUpdate = prefs.getInt("ghupd", 0) ? 1 : 0;
+  if (cfgGhLocal) {
+    cfgGhAutoCheck = 0;
+    cfgGhAutoUpdate = 0;
+    ghLastMsg = "Local only — online updates disabled";
+  } else if (!cfgGhAutoCheck) {
+    cfgGhAutoUpdate = 0;
+    ghLastMsg = "Not checked yet";
+  } else {
+    ghLastMsg = "Auto-check enabled";
+  }
   prefs.end();
   loadWifiCreds();
 }
@@ -550,7 +575,9 @@ String configJson() {
   s += "\"sr\":"   + String(cfgSr)   + ",";
   s += "\"bc\":"   + String(cfgBc)   + ",";
   s += "\"cap\":"  + String(cfgCap)  + ",";
-  s += "\"ghauto\":" + String(cfgGhAuto) + ",";
+  s += "\"ghlocal\":" + String(cfgGhLocal) + ",";
+  s += "\"ghchk\":" + String(cfgGhAutoCheck) + ",";
+  s += "\"ghupd\":" + String(cfgGhAutoUpdate) + ",";
   s += "\"fw\":\"" + String(FW_VERSION) + "\",";
   s += "\"ghok\":" + String(githubConfigured() ? 1 : 0) + ",";
   s += "\"now\":" + String(millis());
@@ -578,7 +605,9 @@ String ghStatusJson() {
   s += "\"pct\":" + String((int)otaPercent) + ",";
   s += "\"bps\":" + String((int)otaSpeedBps) + ",";
   s += "\"phase\":\"" + jsonEscape(String(otaPhaseBuf)) + "\",";
-  s += "\"auto\":" + String(cfgGhAuto) + ",";
+  s += "\"local\":" + String(cfgGhLocal) + ",";
+  s += "\"autocheck\":" + String(cfgGhAutoCheck) + ",";
+  s += "\"autoupdate\":" + String(cfgGhAutoUpdate) + ",";
   s += "\"ok\":" + String(githubConfigured() ? 1 : 0) + ",";
   s += "\"owner\":\"" + jsonEscape(String(GH_OWNER)) + "\",";
   s += "\"repo\":\"" + jsonEscape(String(GH_REPO)) + "\"";
@@ -1404,6 +1433,14 @@ function setLinkOnline(on){
   bBcn.value = c.bc; bCap.value = c.cap;
   const fv = document.getElementById('fwVer');
   if (fv && c.fw) fv.textContent = c.fw;
+  window.__ghLocal = c.ghlocal ? 1 : 0;
+  const fwMsg = document.getElementById('fwUpdMsg');
+  const fwChk = document.getElementById('btnFwCheck');
+  if (fwMsg && c.ghlocal) {
+    fwMsg.textContent = 'Local only';
+    fwMsg.style.color = 'var(--muted)';
+  }
+  if (fwChk && c.ghlocal) fwChk.title = 'Online checks disabled — turn Local only off in Settings';
   matchAircraftFromConfig();
   upd(false);
 }).catch(()=>{ setLinkOnline(false); upd(false); });
@@ -1507,10 +1544,20 @@ function setLinkOnline(on){
   }
 
   btn.onclick = ()=>{
+    if (window.__ghLocal) {
+      msg.textContent = 'Local only — enable online updates in Settings';
+      msg.style.color = 'var(--muted)';
+      return;
+    }
     btn.disabled = true;
     msg.textContent = 'Checking…';
     fetch('/ghota/check?apply=0', {cache:'no-store'}).then(r=>r.json()).then(d=>{
+      window.__ghLocal = d.local ? 1 : 0;
       paintUpdate(d);
+      if (d.local) {
+        msg.textContent = 'Local only — enable online updates in Settings';
+        msg.style.color = 'var(--muted)';
+      }
     }).catch(()=>{
       msg.textContent = 'Check failed';
       msg.style.color = 'var(--red)';
@@ -1518,6 +1565,11 @@ function setLinkOnline(on){
   };
 
   if (btnApply) btnApply.onclick = ()=>{
+    if (window.__ghLocal) {
+      msg.textContent = 'Local only — enable online updates in Settings';
+      msg.style.color = 'var(--muted)';
+      return;
+    }
     btn.disabled = true;
     btnApply.disabled = true;
     barWrap.style.display = 'block';
@@ -1526,7 +1578,11 @@ function setLinkOnline(on){
     progText.textContent = 'Starting — 0%';
     fetch('/ghota/check?apply=1', {cache:'no-store'}).then(r=>r.json()).then(d=>{
       paintUpdate(d);
-      startPoll();
+      if (d.busy) startPoll();
+      else {
+        btn.disabled = false;
+        btnApply.disabled = false;
+      }
     }).catch(()=>{
       progText.textContent = 'Update request failed';
       btn.disabled = false;
@@ -1623,15 +1679,23 @@ const char UPDATE_HTML[] PROGMEM = R"rawliteral(
       <p class="hint">Setup hotspot: <code>AircraftLights-Setup</code> (open) → <code>http://4.3.2.1/</code> · Or hold <strong>BOOT</strong> 2s at reset.</p>
     </div>
     <div class="card">
-      <h2>GitHub auto-update</h2>
+      <h2>Firmware updates</h2>
       <div class="meta">
         Running: <strong id="fwLocal">…</strong><br>
         Latest release: <strong id="fwRemote">…</strong><br>
         Repo: <strong id="fwRepo">…</strong>
       </div>
       <div class="toggle">
-        <span>Check GitHub every 6 hours</span>
-        <button type="button" id="btnAuto" class="secondary" style="flex:0 0 auto;padding:6px 10px;font-size:0.75rem;">Auto: …</button>
+        <span><strong>Local only</strong> — never contact GitHub (air-gapped)</span>
+        <button type="button" id="btnLocal" class="secondary" style="flex:0 0 auto;padding:6px 10px;font-size:0.75rem;">…</button>
+      </div>
+      <div class="toggle">
+        <span>Auto-check every 6 hours</span>
+        <button type="button" id="btnAutoCheck" class="secondary" style="flex:0 0 auto;padding:6px 10px;font-size:0.75rem;">…</button>
+      </div>
+      <div class="toggle">
+        <span>Auto-install when a newer release is found</span>
+        <button type="button" id="btnAutoUpdate" class="secondary" style="flex:0 0 auto;padding:6px 10px;font-size:0.75rem;">…</button>
       </div>
       <div id="ghMsg">Loading…</div>
       <div id="ghNotes"><div class="fw-notes-label">What&apos;s new</div><div class="fw-notes-body" id="ghNotesBody"></div></div>
@@ -1643,7 +1707,7 @@ const char UPDATE_HTML[] PROGMEM = R"rawliteral(
         <button type="button" id="btnCheck" class="secondary"><span id="chkSpin" class="spin" style="display:none;width:12px;height:12px;border-width:2px;"></span><span id="chkLbl">Check for updates</span></button>
         <button type="button" id="btnApply">Update to latest</button>
       </div>
-      <p class="hint">Versions use <strong>1.2.x</strong>. Check shows release notes when an update exists; install downloads with a live progress bar, then updates the system.</p>
+      <p class="hint">Default is <strong>Local only</strong> — no outbound update traffic. Turn Local only off to allow GitHub checks. Manual .bin upload below always works offline. Versions use <strong>1.2.x</strong>.</p>
     </div>
     <div class="card">
       <h2>Manual .bin upload</h2>
@@ -1665,7 +1729,9 @@ const fill = document.getElementById('fill');
 const statusEl = document.getElementById('status');
 const fileName = document.getElementById('fileName');
 const ghMsg = document.getElementById('ghMsg');
-const btnAuto = document.getElementById('btnAuto');
+const btnLocal = document.getElementById('btnLocal');
+const btnAutoCheck = document.getElementById('btnAutoCheck');
+const btnAutoUpdate = document.getElementById('btnAutoUpdate');
 const btnCheck = document.getElementById('btnCheck');
 const btnApply = document.getElementById('btnApply');
 const chkSpin = document.getElementById('chkSpin');
@@ -1674,8 +1740,23 @@ const ghNotes = document.getElementById('ghNotes');
 const ghProgWrap = document.getElementById('ghProgWrap');
 const ghProgText = document.getElementById('ghProgText');
 const ghFill = document.getElementById('ghFill');
-let autoOn = 1;
+let localOn = 1;
+let autoCheckOn = 0;
+let autoUpdateOn = 0;
 let pollTimer = null;
+
+function paintPrefBtn(el, on, onLabel, offLabel){
+  el.textContent = on ? onLabel : offLabel;
+  el.className = on ? '' : 'secondary';
+}
+
+function setGhPrefs(patch){
+  const q = [];
+  if (patch.local !== undefined) q.push('local=' + (patch.local ? 1 : 0));
+  if (patch.check !== undefined) q.push('check=' + (patch.check ? 1 : 0));
+  if (patch.update !== undefined) q.push('update=' + (patch.update ? 1 : 0));
+  return fetch('/ghota/prefs?' + q.join('&'), {cache:'no-store'}).then(r=>r.json()).then(paintGh);
+}
 
 function friendlyNotes(raw, version){
   const lines = (raw || '').replace(/\\n/g, '\n').split('\n').map(l=>l.trim()).filter(l=>{
@@ -1708,15 +1789,21 @@ function showNotes(text, version){
 
 function paintGh(d){
   document.getElementById('fwLocal').textContent = d.fw || '—';
-  document.getElementById('fwRemote').textContent = d.remote || '—';
+  document.getElementById('fwRemote').textContent = d.local ? '—' : (d.remote || '—');
   document.getElementById('fwRepo').textContent = d.ok ? (d.owner + '/' + d.repo) : 'Set GH_OWNER in sketch';
-  autoOn = d.auto ? 1 : 0;
-  btnAuto.textContent = autoOn ? 'Auto: ON' : 'Auto: OFF';
-  btnAuto.className = autoOn ? '' : 'secondary';
-  const fail = !d.ok || (d.msg||'').toLowerCase().indexOf('fail')>=0 || (d.msg||'').indexOf('Set GH_')>=0;
-  ghMsg.className = fail ? 'err' : ((d.msg||'').indexOf('Up to date')>=0 || (d.msg||'').indexOf('Update to version')>=0 || d.busy ? 'ok' : '');
+  localOn = d.local ? 1 : 0;
+  autoCheckOn = d.autocheck ? 1 : 0;
+  autoUpdateOn = d.autoupdate ? 1 : 0;
+  paintPrefBtn(btnLocal, localOn, 'Local only: ON', 'Local only: OFF');
+  paintPrefBtn(btnAutoCheck, autoCheckOn, 'Auto-check: ON', 'Auto-check: OFF');
+  paintPrefBtn(btnAutoUpdate, autoUpdateOn, 'Auto-update: ON', 'Auto-update: OFF');
+  btnAutoCheck.disabled = !!localOn || !!d.busy;
+  btnAutoUpdate.disabled = !!localOn || !autoCheckOn || !!d.busy;
+  const localMsg = !!(d.msg||'').match(/local only/i);
+  const fail = !localMsg && (!d.ok || (d.msg||'').toLowerCase().indexOf('fail')>=0 || (d.msg||'').indexOf('Set GH_')>=0);
+  ghMsg.className = localMsg ? '' : (fail ? 'err' : ((d.msg||'').indexOf('Up to date')>=0 || (d.msg||'').indexOf('Update to version')>=0 || d.busy ? 'ok' : ''));
   ghMsg.textContent = d.busy ? ('Updating to version ' + (d.remote||'') + '…') : (d.msg || '');
-  if (d.newer || d.busy) showNotes(d.notes, d.remote); else { ghNotes.style.display = 'none'; }
+  if (!d.local && (d.newer || d.busy)) showNotes(d.notes, d.remote); else { ghNotes.style.display = 'none'; }
   if (d.busy && d.pct >= 0) {
     ghProgWrap.style.display = 'block';
     ghFill.style.width = Math.max(0, Math.min(100, d.pct)) + '%';
@@ -1733,8 +1820,8 @@ function paintGh(d){
   } else if (!d.busy) {
     ghProgWrap.style.display = 'none';
   }
-  btnCheck.disabled = !d.ok || !!d.busy;
-  btnApply.disabled = !d.ok || !!d.busy || !d.newer;
+  btnCheck.disabled = !!d.local || !d.ok || !!d.busy;
+  btnApply.disabled = !!d.local || !d.ok || !!d.busy || !d.newer;
   btnApply.textContent = d.newer ? ('Update to version ' + d.remote) : 'Update to latest';
 }
 
@@ -1772,10 +1859,29 @@ function refreshGh(){
   });
 }
 
-btnAuto.onclick = ()=>{
-  fetch('/ghota/auto?v=' + (autoOn ? 0 : 1), {cache:'no-store'}).then(()=>refreshGh());
+btnLocal.onclick = ()=>{
+  // Turning Local only ON forces auto options off on the device
+  setGhPrefs({ local: localOn ? 0 : 1 }).catch(()=>{
+    ghMsg.className='err'; ghMsg.textContent='Could not save update prefs';
+  });
+};
+btnAutoCheck.onclick = ()=>{
+  if (localOn) return;
+  setGhPrefs({ check: autoCheckOn ? 0 : 1 }).catch(()=>{
+    ghMsg.className='err'; ghMsg.textContent='Could not save update prefs';
+  });
+};
+btnAutoUpdate.onclick = ()=>{
+  if (localOn || !autoCheckOn) return;
+  setGhPrefs({ update: autoUpdateOn ? 0 : 1 }).catch(()=>{
+    ghMsg.className='err'; ghMsg.textContent='Could not save update prefs';
+  });
 };
 btnCheck.onclick = ()=>{
+  if (localOn) {
+    ghMsg.className=''; ghMsg.textContent='Local only — turn Local only OFF to check GitHub';
+    return;
+  }
   setChecking(true);
   ghMsg.className=''; ghMsg.textContent='Refreshing from GitHub…';
   fetch('/ghota/check?apply=0', {cache:'no-store'}).then(r=>r.json()).then(paintGh).catch(()=>{
@@ -1783,6 +1889,10 @@ btnCheck.onclick = ()=>{
   }).finally(()=>setChecking(false));
 };
 btnApply.onclick = ()=>{
+  if (localOn) {
+    ghMsg.className=''; ghMsg.textContent='Local only — turn Local only OFF to install from GitHub';
+    return;
+  }
   setChecking(true);
   ghProgWrap.style.display = 'block';
   ghFill.style.width = '0%';
@@ -2227,9 +2337,33 @@ void handleGhStatus() {
   server.send(200, "application/json", ghStatusJson());
 }
 
-void handleGhAuto() {
-  if (server.hasArg("v")) {
-    cfgGhAuto = server.arg("v").toInt() ? 1 : 0;
+void handleGhPrefs() {
+  bool touched = false;
+  if (server.hasArg("local")) {
+    cfgGhLocal = server.arg("local").toInt() ? 1 : 0;
+    touched = true;
+  }
+  if (server.hasArg("check")) {
+    cfgGhAutoCheck = server.arg("check").toInt() ? 1 : 0;
+    touched = true;
+  }
+  if (server.hasArg("update")) {
+    cfgGhAutoUpdate = server.arg("update").toInt() ? 1 : 0;
+    touched = true;
+  }
+  if (touched) {
+    if (cfgGhLocal) {
+      cfgGhAutoCheck = 0;
+      cfgGhAutoUpdate = 0;
+      ghRemoteVersion = "";
+      ghReleaseNotes = "";
+      ghPendingBinUrl = "";
+      ghLastMsg = "Local only — online updates disabled";
+      ghFirstCheckDone = false;
+    } else {
+      if (!cfgGhAutoCheck) cfgGhAutoUpdate = 0;
+      if (ghLastMsg.indexOf("Local only") >= 0) ghLastMsg = "Not checked yet";
+    }
     flashDirty = true;
     lastChangeMs = millis();
   }
@@ -2238,6 +2372,12 @@ void handleGhAuto() {
 }
 
 void handleGhCheck() {
+  if (cfgGhLocal) {
+    ghLastMsg = "Local only — online updates disabled";
+    server.sendHeader("Cache-Control", "no-store");
+    server.send(200, "application/json", ghStatusJson());
+    return;
+  }
   bool apply = server.hasArg("apply") && server.arg("apply").toInt() != 0;
   lastGhCheckMs = millis();
   ghFirstCheckDone = true;
@@ -2359,7 +2499,8 @@ void setup() {
   server.on("/update", HTTP_GET, handleUpdateGet);
   server.on("/update", HTTP_POST, handleUpdatePost, handleUpdateUpload);
   server.on("/ghota/status", handleGhStatus);
-  server.on("/ghota/auto", handleGhAuto);
+  server.on("/ghota/prefs", handleGhPrefs);
+  server.on("/ghota/auto", handleGhPrefs); // legacy alias
   server.on("/ghota/check", handleGhCheck);
   server.on("/ghota/progress", handleGhProgress);
   server.on("/wifi/status", handleWifiStatus);
@@ -2438,14 +2579,16 @@ void loop() {
     savePrefs();
   }
 
-  if (!setupMode && cfgGhAuto && githubConfigured() && WiFi.status() == WL_CONNECTED) {
+  // Online GitHub traffic only when Local only is OFF and Auto-check is ON
+  if (!setupMode && !cfgGhLocal && cfgGhAutoCheck && githubConfigured()
+      && WiFi.status() == WL_CONNECTED) {
     if (!ghFirstCheckDone && now >= GH_FIRST_CHECK_MS) {
       ghFirstCheckDone = true;
       lastGhCheckMs = now;
-      checkGithubOta(true);
+      checkGithubOta(cfgGhAutoUpdate != 0);
     } else if (ghFirstCheckDone && (now - lastGhCheckMs >= GH_CHECK_INTERVAL_MS)) {
       lastGhCheckMs = now;
-      checkGithubOta(true);
+      checkGithubOta(cfgGhAutoUpdate != 0);
     }
   }
 }
