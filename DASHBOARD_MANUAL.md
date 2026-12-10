@@ -2,7 +2,11 @@
 
 Guide to every control on the on-device web UI. Open the dashboard at `http://aircraftlights.local/` (or the board’s IP). Open **Settings** from the top-right link (`/update`).
 
+![Dashboard overview](docs/dashboard-ui.png)
+
 Lighting preferences (modes, timing, brightness, preview delay, update prefs) are saved to **flash (NVS)** a short moment after you change them. The green **SAVED IN FLASH** badge confirms a write.
+
+**As seen on Reddit:** [r/MicrosoftFlightSim build post](https://www.reddit.com/r/MicrosoftFlightSim/comments/1ygvvf2/wired_up_real_nav_beacon_and_strobe_lights_behind/)
 
 ---
 

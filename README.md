@@ -4,6 +4,12 @@ ESP32-S3 exterior aircraft lighting for Microsoft Flight Simulator 2024: live Si
 
 Wall-projected **nav / strobe / beacon** LEDs behind your monitor, driven from USB power through a ULN2803A (CJMCU-2803).
 
+**As seen on Reddit:** [Wired up real nav, beacon, and strobe lights behind the monitor](https://www.reddit.com/r/MicrosoftFlightSim/comments/1ygvvf2/wired_up_real_nav_beacon_and_strobe_lights_behind/) (`r/MicrosoftFlightSim`)
+
+![AircraftLights on-device dashboard](docs/dashboard-ui.png)
+
+*Live web dashboard: LED monitor, cockpit switches, strobe timing, and per-channel brightness.*
+
 ---
 
 ## Disclaimer - proceed at your own risk
@@ -24,6 +30,7 @@ License: MIT (software provided **AS IS**, without warranty).
 |------|------|
 | `AircraftLights.ino` | ESP32-S3 firmware (PWM lights, captive Wi‑Fi portal, web UI, OTA) |
 | [`DASHBOARD_MANUAL.md`](DASHBOARD_MANUAL.md) | Dashboard & Settings control reference (every button / slider) |
+| [`docs/dashboard-ui.png`](docs/dashboard-ui.png) | Screenshot of the on-device dashboard |
 | [`MSFS2024_Aircraft_Lighting_Build_Guide.pdf`](MSFS2024_Aircraft_Lighting_Build_Guide.pdf) | Full hardware build guide ([view or download](MSFS2024_Aircraft_Lighting_Build_Guide.pdf)) |
 | `.github/workflows/firmware-ota.yml` | CI build to GitHub Release for over-the-air updates |
 
@@ -98,5 +105,6 @@ Full script: see the PDF (section 6).
 - **This README**: overview and safe quick path  
 - **[Dashboard & Settings Manual](DASHBOARD_MANUAL.md)**: description of every button and slider  
 - **[Build guide PDF](MSFS2024_Aircraft_Lighting_Build_Guide.pdf)**: BOM, wiring, assembly, bridge code ([view or download](MSFS2024_Aircraft_Lighting_Build_Guide.pdf))  
+- **[Reddit](https://www.reddit.com/r/MicrosoftFlightSim/comments/1ygvvf2/wired_up_real_nav_beacon_and_strobe_lights_behind/)**: as seen on `r/MicrosoftFlightSim`  
 
 *Proceed at your own risk.*
