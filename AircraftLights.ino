@@ -781,9 +781,13 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   html, body { height:100%; margin:0; background:var(--bg); color:var(--text); overflow:hidden; }
   body { display:flex; align-items:center; justify-content:center; padding:10px 16px; }
   .shell { width:100%; max-width:1180px; height:100%; max-height:800px; display:flex; flex-direction:column; gap:9px; }
-  .topbar { display:flex; align-items:center; justify-content:space-between; flex-shrink:0; }
+  .topbar { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-shrink:0; flex-wrap:wrap; }
+  .topbar-left { display:flex; flex-direction:column; gap:2px; min-width:0; }
+  .topbar-right { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:flex-end; gap:8px; margin-left:auto; }
   h1 { font-size:1.12rem; margin:0; display:flex; align-items:center; gap:10px; }
   .sub { font-size:0.73rem; color:var(--muted); }
+  .topbar-right a { color:var(--muted); font-size:0.68rem; text-decoration:none; border-bottom:1px solid transparent; transition:0.15s; align-self:center; }
+  .topbar-right a:hover { color:#58a6ff; border-bottom-color:#58a6ff; }
   .badge { font-size:0.7rem; padding:2px 9px; border-radius:12px; background:#1f2937; color:var(--green); border:1px solid var(--border); transition:0.2s; }
   .grid { flex:1; min-height:0; display:grid; grid-template-columns:1.08fr 1fr; gap:11px; }
   .col { display:flex; flex-direction:column; gap:11px; min-height:0; }
@@ -809,9 +813,6 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   input[type=range] { width:150px; accent-color:var(--accent); cursor:pointer; height:12px; }
   input[type=range]:disabled { opacity:0.38; cursor:not-allowed; }
   .val { width:46px; text-align:right; font-variant-numeric:tabular-nums; font-size:0.74rem; color:var(--muted); }
-  .footer { flex-shrink:0; display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:flex-end; gap:8px; padding-top:4px; }
-  .footer a { color:var(--muted); font-size:0.68rem; text-decoration:none; border-bottom:1px solid transparent; transition:0.15s; align-self:center; }
-  .footer a:hover { color:#58a6ff; border-bottom-color:#58a6ff; }
   .fw-bar { height:8px; background:#21262d; border:1px solid var(--border); border-radius:6px; overflow:hidden; margin:6px 0; max-width:420px; }
   .fw-fill { height:100%; width:0%; background:var(--accent); transition:width 0.2s ease; }
   .fw-notes { margin:6px 0 8px; padding:8px 10px; max-height:90px; overflow:auto; background:#0d1117; border:1px solid var(--border); border-radius:7px; color:var(--muted); font-size:0.68rem; white-space:pre-wrap; line-height:1.35; max-width:420px; }
@@ -829,8 +830,24 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
 <body>
 <div class="shell">
   <div class="topbar">
-    <h1>MSFS 2024 Exterior Lights <span class="badge" id="statusBadge">SAVED IN FLASH</span></h1>
-    <span class="sub">ESP32-S3 5-Channel Hardware &amp; Live Browser Simulator (UDP :4210)</span>
+    <div class="topbar-left">
+      <h1>MSFS 2024 Exterior Lights <span class="badge" id="statusBadge">SAVED IN FLASH</span></h1>
+      <span class="sub">ESP32-S3 5-Channel Hardware &amp; Live Browser Simulator (UDP :4210)</span>
+    </div>
+    <div class="topbar-right">
+      <div style="text-align:right;min-width:180px;">
+        <div style="color:var(--muted);font-size:0.68rem;">Version <strong id="fwVer" style="color:var(--text);">…</strong> <span id="fwUpdMsg"></span></div>
+        <div id="fwUpdPanel" style="display:none;text-align:left;">
+          <div id="fwUpdTitle" style="font-size:0.78rem;color:var(--text);margin-top:6px;font-weight:600;"></div>
+          <div class="fw-notes" id="fwNotes" style="display:none;"></div>
+          <div class="fw-bar" id="fwBarWrap" style="display:none;"><div class="fw-fill" id="fwBar"></div></div>
+          <div id="fwProgRow" style="display:none;font-size:0.7rem;color:var(--muted);margin:4px 0 8px;"><span class="fw-spin" id="fwSpin"></span><span id="fwProgText"></span></div>
+          <button type="button" id="btnFwApply" style="flex:0 0 auto;padding:5px 12px;font-size:0.72rem;">Update</button>
+        </div>
+      </div>
+      <button type="button" id="btnFwCheck" style="flex:0 0 auto;padding:4px 10px;font-size:0.68rem;align-self:center;">Check for updates</button>
+      <a href="/update">Settings</a>
+    </div>
   </div>
 
   <div class="grid">
@@ -1048,20 +1065,6 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
         </div>
       </div>
     </div>
-  </div>
-  <div class="footer">
-    <div style="margin-right:auto;flex:1;min-width:220px;">
-      <div style="color:var(--muted);font-size:0.68rem;">Version <strong id="fwVer" style="color:var(--text);">…</strong> <span id="fwUpdMsg"></span></div>
-      <div id="fwUpdPanel" style="display:none;">
-        <div id="fwUpdTitle" style="font-size:0.78rem;color:var(--text);margin-top:6px;font-weight:600;"></div>
-        <div class="fw-notes" id="fwNotes" style="display:none;"></div>
-        <div class="fw-bar" id="fwBarWrap" style="display:none;"><div class="fw-fill" id="fwBar"></div></div>
-        <div id="fwProgRow" style="display:none;font-size:0.7rem;color:var(--muted);margin:4px 0 8px;"><span class="fw-spin" id="fwSpin"></span><span id="fwProgText"></span></div>
-        <button type="button" id="btnFwApply" style="flex:0 0 auto;padding:5px 12px;font-size:0.72rem;">Update</button>
-      </div>
-    </div>
-    <button type="button" id="btnFwCheck" style="flex:0 0 auto;padding:4px 10px;font-size:0.68rem;align-self:center;">Check for updates</button>
-    <a href="/update">Firmware Update (OTA)</a>
   </div>
 </div>
 
@@ -1458,7 +1461,7 @@ const char UPDATE_HTML[] PROGMEM = R"rawliteral(
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>AircraftLights Firmware Update</title>
+<title>AircraftLights Settings</title>
 <style>
   :root { --bg:#0d1117; --card:#161b22; --border:#30363d; --text:#e6edf3; --muted:#8b949e; --accent:#2f81f7; --green:#30d158; --red:#f85149; }
   * { box-sizing:border-box; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
@@ -1502,8 +1505,8 @@ const char UPDATE_HTML[] PROGMEM = R"rawliteral(
 <body>
   <div class="wrap">
     <div class="card">
-      <h1>Firmware Update (OTA)</h1>
-      <p class="sub"><a href="/">← Back to dashboard</a></p>
+      <h1>Settings</h1>
+      <p class="sub"><a href="/">← Back to dashboard</a> · Wi‑Fi, firmware updates &amp; OTA</p>
       <h2>Wi‑Fi (stored in device NVS)</h2>
       <p class="sub" style="margin-bottom:10px;">Router credentials live only in NVS on this board — OTA never overwrites them. Change network here, or forget to re-run the setup portal.</p>
       <div class="field"><label for="wifiSsid">SSID</label><input id="wifiSsid" type="text" maxlength="32" autocomplete="off"></div>
