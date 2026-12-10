@@ -101,7 +101,7 @@ bool otaBusy = false;
 bool otaReady = false;
 uint32_t lastGhCheckMs = 0;
 bool ghFirstCheckDone = false;
-String ghLastMsg = "Local only — online updates disabled";
+String ghLastMsg = "Local only - online updates disabled";
 String ghRemoteVersion = "";
 String ghReleaseNotes = "";
 String ghPendingBinUrl = "";
@@ -329,7 +329,7 @@ void otaWorkerTask(void* /*param*/) {
     vTaskDelete(NULL);
     return;
   }
-  ghLastMsg = String("Updated to version ") + ghRemoteVersion + " — rebooting";
+  ghLastMsg = String("Updated to version ") + ghRemoteVersion + " - rebooting";
   Serial.println(ghLastMsg);
   delay(600);
   ESP.restart();
@@ -357,7 +357,7 @@ bool startGithubOtaApply() {
 // applyIfNewer=true starts background download+flash when remote tag != FW_VERSION
 bool checkGithubOta(bool applyIfNewer) {
   if (cfgGhLocal) {
-    ghLastMsg = "Local only — online updates disabled";
+    ghLastMsg = "Local only - online updates disabled";
     Serial.println("GitHub OTA: blocked (local-only / air-gapped)");
     return false;
   }
@@ -383,7 +383,7 @@ bool checkGithubOta(bool applyIfNewer) {
   return startGithubOtaApply();
 }
 
-// Lighting prefs only — never writes Wi‑Fi keys (OTA-safe for each user's network)
+// Lighting prefs only - never writes Wi‑Fi keys (OTA-safe for each user's network)
 void savePrefs() {
   prefs.begin("acft_lights", false);
   prefs.putInt("man",  cfgMan);
@@ -419,7 +419,7 @@ void saveWifiCreds() {
   prefs.putBool("wifi_ok", true);
   prefs.end();
   wifiConfigured = (wifiSsid[0] != '\0');
-  Serial.printf("Wi-Fi creds saved to NVS (SSID=%s) — survives OTA\n", wifiSsid);
+  Serial.printf("Wi-Fi creds saved to NVS (SSID=%s) - survives OTA\n", wifiSsid);
 }
 
 void clearWifiCreds() {
@@ -435,7 +435,7 @@ void clearWifiCreds() {
 }
 
 void loadWifiCreds() {
-  // Intentionally ignore WIFI_*_PLACEHOLDER — credentials only come from the setup portal / NVS
+  // Intentionally ignore WIFI_*_PLACEHOLDER - credentials only come from the setup portal / NVS
   (void)WIFI_SSID_PLACEHOLDER;
   (void)WIFI_PASS_PLACEHOLDER;
 
@@ -455,7 +455,7 @@ void loadWifiCreds() {
     wifiConfigured = true;
     Serial.printf("Wi-Fi loaded from NVS: %s\n", wifiSsid);
   } else {
-    Serial.println("No Wi-Fi in NVS — setup portal required");
+    Serial.println("No Wi-Fi in NVS - setup portal required");
   }
 }
 
@@ -488,7 +488,7 @@ void loadPrefs() {
   if (cfgGhLocal) {
     cfgGhAutoCheck = 0;
     cfgGhAutoUpdate = 0;
-    ghLastMsg = "Local only — online updates disabled";
+    ghLastMsg = "Local only - online updates disabled";
   } else if (!cfgGhAutoCheck) {
     cfgGhAutoUpdate = 0;
     ghLastMsg = "Not checked yet";
@@ -742,7 +742,7 @@ btnScan.onclick = ()=>{
     const nets = d.networks || [];
     list.innerHTML = '';
     if (!nets.length) {
-      list.innerHTML = '<div class="net"><span style="color:var(--muted)">No networks found — try again</span></div>';
+      list.innerHTML = '<div class="net"><span style="color:var(--muted)">No networks found - try again</span></div>';
     }
     nets.forEach(n=>{
       const el = document.createElement('div');
@@ -787,7 +787,7 @@ btnGo.onclick = ()=>{
   fetch('/wifi/connect', {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body, cache:'no-store'})
     .then(r=>r.json()).then(d=>{
       if (!d.ok) {
-        setMsg(d.msg || 'Could not connect — check password','err');
+        setMsg(d.msg || 'Could not connect - check password','err');
         btnGo.disabled = false; btnScan.disabled = false;
         stepLbl.textContent = 'Step 1 of 2';
         return;
@@ -796,11 +796,11 @@ btnGo.onclick = ()=>{
       panelDone.style.display = 'block';
       manualRow.style.display = 'flex';
       dashUrl = d.ip ? ('http://' + d.ip + '/') : 'http://aircraftlights.local/';
-      doneText.innerHTML = 'Joined <strong>' + (d.ssid||ssid) + '</strong> as <strong>' + (d.ip||'…') + '</strong>. Setup hotspot is closing — reconnect this browser to that Wi‑Fi, then this page opens the dashboard.';
+      doneText.innerHTML = 'Joined <strong>' + (d.ssid||ssid) + '</strong> as <strong>' + (d.ip||'…') + '</strong>. Setup hotspot is closing - reconnect this browser to that Wi‑Fi, then this page opens the dashboard.';
       setMsg('Waiting for your browser to reach the device on your router…','ok');
       startProbe(d.ip);
     }).catch(()=>{
-      setMsg('Request failed — if the hotspot dropped, join your router and open http://aircraftlights.local/','err');
+      setMsg('Request failed - if the hotspot dropped, join your router and open http://aircraftlights.local/','err');
       btnGo.disabled = false; btnScan.disabled = false;
     });
 };
@@ -1451,7 +1451,7 @@ function setLinkOnline(on){
     fwMsg.textContent = 'Local only';
     fwMsg.style.color = 'var(--muted)';
   }
-  if (fwChk && c.ghlocal) fwChk.title = 'Online checks disabled — turn Local only off in Settings';
+  if (fwChk && c.ghlocal) fwChk.title = 'Online checks disabled - turn Local only off in Settings';
   matchAircraftFromConfig();
   upd(false);
 }).catch(()=>{ setLinkOnline(false); upd(false); });
@@ -1520,7 +1520,7 @@ function setLinkOnline(on){
       progRow.style.display = 'block';
       bar.style.width = Math.max(0, Math.min(100, d.pct)) + '%';
       const phase = d.phase || 'Updating';
-      let line = phase + ' — ' + d.pct + '%';
+      let line = phase + ' - ' + d.pct + '%';
       if (d.bps > 0 && /download/i.test(phase)) {
         const bps = Number(d.bps);
         const spd = bps >= 1048576 ? (bps/1048576).toFixed(1) + ' MB/s'
@@ -1556,7 +1556,7 @@ function setLinkOnline(on){
 
   btn.onclick = ()=>{
     if (window.__ghLocal) {
-      msg.textContent = 'Local only — enable online updates in Settings';
+      msg.textContent = 'Local only - enable online updates in Settings';
       msg.style.color = 'var(--muted)';
       return;
     }
@@ -1566,7 +1566,7 @@ function setLinkOnline(on){
       window.__ghLocal = d.local ? 1 : 0;
       paintUpdate(d);
       if (d.local) {
-        msg.textContent = 'Local only — enable online updates in Settings';
+        msg.textContent = 'Local only - enable online updates in Settings';
         msg.style.color = 'var(--muted)';
       }
     }).catch(()=>{
@@ -1577,7 +1577,7 @@ function setLinkOnline(on){
 
   if (btnApply) btnApply.onclick = ()=>{
     if (window.__ghLocal) {
-      msg.textContent = 'Local only — enable online updates in Settings';
+      msg.textContent = 'Local only - enable online updates in Settings';
       msg.style.color = 'var(--muted)';
       return;
     }
@@ -1586,7 +1586,7 @@ function setLinkOnline(on){
     barWrap.style.display = 'block';
     progRow.style.display = 'block';
     bar.style.width = '0%';
-    progText.textContent = 'Starting — 0%';
+    progText.textContent = 'Starting - 0%';
     fetch('/ghota/check?apply=1', {cache:'no-store'}).then(r=>r.json()).then(d=>{
       paintUpdate(d);
       if (d.busy) startPoll();
@@ -1686,7 +1686,7 @@ const char UPDATE_HTML[] PROGMEM = R"rawliteral(
       <h1>Settings</h1>
       <p class="sub"><a href="/">← Back to dashboard</a> · Wi‑Fi, firmware updates &amp; OTA</p>
       <h2>Wi‑Fi (stored in device NVS)</h2>
-      <p class="sub" style="margin-bottom:10px;">Router credentials live only in NVS on this board — OTA never overwrites them. Change network here, or forget to re-run the setup portal.</p>
+      <p class="sub" style="margin-bottom:10px;">Router credentials live only in NVS on this board - OTA never overwrites them. Change network here, or forget to re-run the setup portal.</p>
       <div class="field"><label for="wifiSsid">SSID</label><input id="wifiSsid" type="text" maxlength="32" autocomplete="off"></div>
       <div class="field"><label for="wifiPass">Password (leave blank to keep current)</label><input id="wifiPass" type="password" maxlength="64" autocomplete="new-password" placeholder="••••••••"></div>
       <div id="wifiMsg"></div>
@@ -1716,7 +1716,7 @@ const char UPDATE_HTML[] PROGMEM = R"rawliteral(
         Repo: <strong id="fwRepo">…</strong>
       </div>
       <div class="toggle">
-        <span><strong>Local only</strong> — never contact GitHub (air-gapped)</span>
+        <span><strong>Local only</strong> - never contact GitHub (air-gapped)</span>
         <button type="button" id="btnLocal" class="secondary" style="flex:0 0 auto;padding:6px 10px;font-size:0.75rem;">…</button>
       </div>
       <div class="toggle">
@@ -1737,7 +1737,7 @@ const char UPDATE_HTML[] PROGMEM = R"rawliteral(
         <button type="button" id="btnCheck" class="secondary"><span id="chkSpin" class="spin" style="display:none;width:12px;height:12px;border-width:2px;"></span><span id="chkLbl">Check for updates</span></button>
         <button type="button" id="btnApply">Update to latest</button>
       </div>
-      <p class="hint">Default is <strong>Local only</strong> — no outbound update traffic. Turn Local only off to allow GitHub checks. Manual .bin upload below always works offline.</p>
+      <p class="hint">Default is <strong>Local only</strong> - no outbound update traffic. Turn Local only off to allow GitHub checks. Manual .bin upload below always works offline.</p>
     </div>
     <div class="card">
       <h2>Manual .bin upload</h2>
@@ -1818,8 +1818,8 @@ function showNotes(text, version){
 }
 
 function paintGh(d){
-  document.getElementById('fwLocal').textContent = d.fw || '—';
-  document.getElementById('fwRemote').textContent = d.local ? '—' : (d.remote || '—');
+  document.getElementById('fwLocal').textContent = d.fw || '-';
+  document.getElementById('fwRemote').textContent = d.local ? '-' : (d.remote || '-');
   document.getElementById('fwRepo').textContent = d.ok ? (d.owner + '/' + d.repo) : 'Set GH_OWNER in sketch';
   localOn = d.local ? 1 : 0;
   autoCheckOn = d.autocheck ? 1 : 0;
@@ -1838,7 +1838,7 @@ function paintGh(d){
     ghProgWrap.style.display = 'block';
     ghFill.style.width = Math.max(0, Math.min(100, d.pct)) + '%';
     const phase = d.phase || 'Updating';
-    let line = phase + ' — ' + d.pct + '%';
+    let line = phase + ' - ' + d.pct + '%';
     if (d.bps > 0 && /download/i.test(phase)) {
       const bps = Number(d.bps);
       const spd = bps >= 1048576 ? (bps/1048576).toFixed(1) + ' MB/s'
@@ -1909,7 +1909,7 @@ btnAutoUpdate.onclick = ()=>{
 };
 btnCheck.onclick = ()=>{
   if (localOn) {
-    ghMsg.className=''; ghMsg.textContent='Local only — turn Local only OFF to check GitHub';
+    ghMsg.className=''; ghMsg.textContent='Local only - turn Local only OFF to check GitHub';
     return;
   }
   setChecking(true);
@@ -1920,13 +1920,13 @@ btnCheck.onclick = ()=>{
 };
 btnApply.onclick = ()=>{
   if (localOn) {
-    ghMsg.className=''; ghMsg.textContent='Local only — turn Local only OFF to install from GitHub';
+    ghMsg.className=''; ghMsg.textContent='Local only - turn Local only OFF to install from GitHub';
     return;
   }
   setChecking(true);
   ghProgWrap.style.display = 'block';
   ghFill.style.width = '0%';
-  ghProgText.textContent = 'Starting — 0%';
+  ghProgText.textContent = 'Starting - 0%';
   ghMsg.className=''; ghMsg.textContent='Starting update… LEDs turn off during flash.';
   fetch('/ghota/check?apply=1', {cache:'no-store'}).then(r=>r.json()).then(d=>{
     paintGh(d);
@@ -1970,7 +1970,7 @@ document.getElementById('frm').addEventListener('submit', (e)=>{
     if (xhr.status === 200 && xhr.responseText.indexOf('OK') >= 0) {
       fill.style.width = '100%';
       statusEl.className = 'ok';
-      statusEl.textContent = 'Update successful — rebooting…';
+      statusEl.textContent = 'Update successful - rebooting…';
     } else {
       statusEl.className = 'err';
       statusEl.textContent = 'Update failed: ' + (xhr.responseText || ('HTTP ' + xhr.status));
@@ -2083,7 +2083,7 @@ void handleCaptivePortal() {
   uri.toLowerCase();
   host.toLowerCase();
 
-  // Windows WPAD probing — 404 avoids request floods
+  // Windows WPAD probing - 404 avoids request floods
   if (uri.indexOf("wpad") >= 0) {
     server.send(404, "text/plain", "Not found");
     return;
@@ -2230,7 +2230,7 @@ void handleWifiConnect() {
   }
 
   if (WiFi.status() != WL_CONNECTED) {
-    server.send(200, "application/json", "{\"ok\":0,\"msg\":\"Could not join that network — check password / signal\"}");
+    server.send(200, "application/json", "{\"ok\":0,\"msg\":\"Could not join that network - check password / signal\"}");
     return;
   }
 
@@ -2243,7 +2243,7 @@ void handleWifiConnect() {
   s += "}";
   server.send(200, "application/json", s);
   portalTeardownAt = millis() + 3500;
-  Serial.printf("Joined %s (%s) — portal teardown scheduled\n", wifiSsid, ip.c_str());
+  Serial.printf("Joined %s (%s) - portal teardown scheduled\n", wifiSsid, ip.c_str());
 }
 
 // Change Wi‑Fi while already online (from /update) → save + reboot
@@ -2293,7 +2293,7 @@ void startLanServices() {
   ArduinoOTA.onStart([]() {
     otaBusy = true;
     allLedsOff();
-    Serial.println("ArduinoOTA: start — LEDs off");
+    Serial.println("ArduinoOTA: start - LEDs off");
   });
   ArduinoOTA.onEnd([]() {
     Serial.println("\nArduinoOTA: end");
@@ -2332,11 +2332,11 @@ void startSetupPortal() {
   IPAddress subnet(255, 255, 255, 0);
   WiFi.softAPConfig(portalIp, gateway, subnet);
 
-  // Open AP (no password). Do not call disconnect(true) before this — it crashes on S3.
+  // Open AP (no password). Do not call disconnect(true) before this - it crashes on S3.
   bool ok = WiFi.softAP(SETUP_AP_SSID);
   delay(400);
   if (!ok) {
-    Serial.println("softAP() returned false — retry once");
+    Serial.println("softAP() returned false - retry once");
     delay(300);
     ok = WiFi.softAP(SETUP_AP_SSID);
     delay(400);
@@ -2407,7 +2407,7 @@ void handleGhPrefs() {
       ghRemoteVersion = "";
       ghReleaseNotes = "";
       ghPendingBinUrl = "";
-      ghLastMsg = "Local only — online updates disabled";
+      ghLastMsg = "Local only - online updates disabled";
       ghFirstCheckDone = false;
     } else {
       if (!cfgGhAutoCheck) cfgGhAutoUpdate = 0;
@@ -2422,7 +2422,7 @@ void handleGhPrefs() {
 
 void handleGhCheck() {
   if (cfgGhLocal) {
-    ghLastMsg = "Local only — online updates disabled";
+    ghLastMsg = "Local only - online updates disabled";
     server.sendHeader("Cache-Control", "no-store");
     server.send(200, "application/json", ghStatusJson());
     return;
@@ -2518,7 +2518,7 @@ void setup() {
   // Hold BOOT ~2s during/just after reset to wipe Wi‑Fi and force setup hotspot
   bool forceSetup = false;
   if (digitalRead(PIN_BOOT_BTN) == LOW) {
-    Serial.println("BOOT held — keep holding 2s to force Wi‑Fi setup…");
+    Serial.println("BOOT held - keep holding 2s to force Wi‑Fi setup…");
     uint32_t t0 = millis();
     while (digitalRead(PIN_BOOT_BTN) == LOW && (millis() - t0) < 2000) {
       delay(20);
@@ -2558,7 +2558,7 @@ void setup() {
   server.on("/wifi/connect", HTTP_POST, handleWifiConnect);
   server.on("/wifi", HTTP_POST, handleWifiSave);
   server.on("/wifi/forget", HTTP_POST, handleWifiForget);
-  // Captive-portal hooks — triggers Windows “Sign in to network” / phone login sheet
+  // Captive-portal hooks - triggers Windows “Sign in to network” / phone login sheet
   server.on("/generate_204", handleCaptivePortal);
   server.on("/gen_204", handleCaptivePortal);
   server.on("/hotspot-detect.html", handleCaptivePortal);
@@ -2575,7 +2575,7 @@ void setup() {
 
   // Bring Wi‑Fi up BEFORE udp.begin / server.begin (UDP-before-WiFi crashes ESP32-S3)
   if (wifiConfigured && !forceSetup) {
-    Serial.printf("Saved Wi‑Fi found (%s) — joining router (no setup hotspot)…\n", wifiSsid);
+    Serial.printf("Saved Wi‑Fi found (%s) - joining router (no setup hotspot)…\n", wifiSsid);
     WiFi.persistent(false);
     WiFi.mode(WIFI_STA);
     delay(100);
@@ -2590,14 +2590,14 @@ void setup() {
     if (WiFi.status() == WL_CONNECTED) {
       setupMode = false;
       Serial.println("========================================");
-      Serial.println("Already on your home Wi‑Fi — no ESP hotspot.");
+      Serial.println("Already on your home Wi‑Fi - no ESP hotspot.");
       Serial.printf("Open: http://%s/\n", WiFi.localIP().toString().c_str());
       Serial.printf("  or: http://%s.local/\n", MDNS_HOST);
       Serial.println("Hold BOOT 2s at reset to re-show setup hotspot.");
       Serial.println("========================================");
       startLanServices();
     } else {
-      Serial.println("Saved Wi‑Fi failed — opening setup portal");
+      Serial.println("Saved Wi‑Fi failed - opening setup portal");
       startSetupPortal();
     }
   } else {

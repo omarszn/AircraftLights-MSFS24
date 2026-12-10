@@ -1,4 +1,4 @@
-# AircraftLights — MSFS 2024
+# AircraftLights - MSFS 2024
 
 ESP32-S3 exterior aircraft lighting for Microsoft Flight Simulator 2024: live SimConnect → UDP sync, on-device web dashboard, and first-boot Wi‑Fi setup.
 
@@ -6,7 +6,7 @@ Wall-projected **nav / strobe / beacon** LEDs behind your monitor, driven from U
 
 ---
 
-## Disclaimer — proceed at your own risk
+## Disclaimer - proceed at your own risk
 
 This project is **educational / hobbyist** only. Building it involves soldering (including bridging ESP32 IN–OUT pads), high-power LEDs, and USB current draw. That can cause shorts, overheating, fire, or damage to your PC / USB ports / hardware.
 
@@ -24,8 +24,8 @@ License: MIT (software provided **AS IS**, without warranty).
 |------|------|
 | `AircraftLights.ino` | ESP32-S3 firmware (PWM lights, captive Wi‑Fi portal, web UI, OTA) |
 | [`DASHBOARD_MANUAL.md`](DASHBOARD_MANUAL.md) | Dashboard & Settings control reference (every button / slider) |
-| `MSFS2024_Aircraft_Lighting_Build_Guide.pdf` | Full hardware build, wiring, pinout, SimConnect bridge |
-| `.github/workflows/firmware-ota.yml` | CI build → GitHub Release for over-the-air updates |
+| [`MSFS2024_Aircraft_Lighting_Build_Guide.pdf`](MSFS2024_Aircraft_Lighting_Build_Guide.pdf) | Full hardware build guide ([view or download](MSFS2024_Aircraft_Lighting_Build_Guide.pdf)) |
+| `.github/workflows/firmware-ota.yml` | CI build to GitHub Release for over-the-air updates |
 
 ---
 
@@ -39,7 +39,7 @@ License: MIT (software provided **AS IS**, without warranty).
 4. Dashboard: **`http://aircraftlights.local/`** (or the IP shown after connect)  
 5. On the sim PC: install SimConnect bridge (script in the PDF), run with MSFS 2024, set dashboard to **MSFS 2024 UDP Auto** (UDP **4210**)
 
-Wi‑Fi credentials are stored in NVS via the setup portal — **not** hardcoded in the sketch.
+Wi-Fi credentials are stored in NVS via the setup portal (**not** hardcoded in the sketch).
 
 **UI help:** see **[Dashboard & Settings Manual](DASHBOARD_MANUAL.md)** for what each control does.
 
@@ -95,8 +95,8 @@ Full script: see the PDF (section 6).
 
 ## Docs
 
-- **This README** — overview and safe quick path  
-- **[Dashboard & Settings Manual](DASHBOARD_MANUAL.md)** — description of every button and slider  
-- **[Build guide PDF](MSFS2024_Aircraft_Lighting_Build_Guide.pdf)** — BOM, wiring diagram, assembly, bridge code, troubleshooting  
+- **This README**: overview and safe quick path  
+- **[Dashboard & Settings Manual](DASHBOARD_MANUAL.md)**: description of every button and slider  
+- **[Build guide PDF](MSFS2024_Aircraft_Lighting_Build_Guide.pdf)**: BOM, wiring, assembly, bridge code ([view or download](MSFS2024_Aircraft_Lighting_Build_Guide.pdf))  
 
 *Proceed at your own risk.*

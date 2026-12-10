@@ -1,4 +1,4 @@
-# AircraftLights — Dashboard & Settings Manual
+# AircraftLights - Dashboard & Settings Manual
 
 Guide to every control on the on-device web UI. Open the dashboard at `http://aircraftlights.local/` (or the board’s IP). Open **Settings** from the top-right link (`/update`).
 
@@ -17,7 +17,7 @@ Lighting preferences (modes, timing, brightness, preview delay, update prefs) ar
 
 ---
 
-## Header — updates (dashboard)
+## Header - updates (dashboard)
 
 | Control | What it does |
 |---------|----------------|
@@ -29,7 +29,7 @@ Lighting preferences (modes, timing, brightness, preview delay, update prefs) ar
 
 ## Live LED Output Monitor
 
-Top-down plane preview of the five channels. Glows and % labels follow the same timing as the hardware (optionally delayed — see Settings → Live preview delay).
+Top-down plane preview of the five channels. Glows and % labels follow the same timing as the hardware (optionally delayed - see Settings → Live preview delay).
 
 | Label | Channel |
 |-------|---------|
@@ -142,7 +142,7 @@ Per-channel brightness (0–100%) for PWM drive. Values are scaled by the safety
 | **Delay (0–1000 ms)** | Holds the **browser plane preview** behind the math so it can match physical LED lag. **Default is 0** (preview tracks as tightly as possible). Raise it if the on-screen plane looks ahead of the real LEDs. |
 | **Reset 0 ms** | Sets delay back to 0. |
 
-This only affects the web preview timing — not the hardware flash schedule itself.
+This only affects the web preview timing - not the hardware flash schedule itself.
 
 ### Firmware updates
 
@@ -167,7 +167,8 @@ Use a matching partition scheme (e.g. **8M with SPIFFS / 3MB APP**) when buildin
 
 ## Related docs
 
-- [README](README.md) — overview and quick start  
-- [Build guide PDF](MSFS2024_Aircraft_Lighting_Build_Guide.pdf) — hardware, wiring, SimConnect bridge  
+- [README](README.md): overview and quick start  
+- [Dashboard & Settings Manual](DASHBOARD_MANUAL.md): every button and slider on the config UI  
+- [Build guide PDF](MSFS2024_Aircraft_Lighting_Build_Guide.pdf): hardware, wiring, SimConnect bridge ([view or download](MSFS2024_Aircraft_Lighting_Build_Guide.pdf))  
 
-*Proceed at your own risk — see the README disclaimer.*
+*Proceed at your own risk. See the README disclaimer.*

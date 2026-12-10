@@ -47,7 +47,7 @@ jobs:
 
           # Already released this SHA?
           if git tag --points-at "$SHA" | grep -E '^(1\.2\.[0-9]+|ota-[0-9a-f]+)$' >/dev/null; then
-            echo "Commit already claimed/released — skip"
+            echo "Commit already claimed/released - skip"
             echo "skip=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -55,7 +55,7 @@ jobs:
           # Atomic claim: only one job can push this marker tag for this SHA
           git tag "$MARKER" "$SHA"
           if ! git push origin "refs/tags/$MARKER"; then
-            echo "Another job already claimed $SHA — skip"
+            echo "Another job already claimed $SHA - skip"
             echo "skip=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
