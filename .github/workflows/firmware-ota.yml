@@ -8,6 +8,12 @@ on:
       - ".github/workflows/firmware-ota.yml"
   workflow_dispatch:
 
+# Only one OTA build at a time; newer pushes cancel older runs so we don't
+# publish multiple versions for rapid back-to-back commits.
+concurrency:
+  group: firmware-ota-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
@@ -17,35 +23,62 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: One release per commit
+        id: gate
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          SHA="${{ github.sha }}"
+          # Already tagged this exact commit? Skip (avoids duplicate versions).
+          EXISTING="$(git tag --points-at "$SHA" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | head -n1 || true)"
+          if [ -n "$EXISTING" ]; then
+            echo "Commit $SHA already released as $EXISTING — skipping."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Next patch = max existing 1.2.N + 1 (not Actions run_number)
+          MAX="$(git tag -l '1.2.*' | sed -n 's/^1\.2\.\([0-9]\+\)$/\1/p' | sort -n | tail -n1 || true)"
+          if [ -z "${MAX}" ]; then MAX=0; fi
+          VER="1.2.$((MAX + 1))"
+          echo "FW_VERSION=$VER" >> "$GITHUB_ENV"
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+          echo "Publishing $VER for $SHA"
 
       - name: Setup Arduino CLI
+        if: steps.gate.outputs.skip != 'true'
         uses: arduino/setup-arduino-cli@v2
 
       - name: Install ESP32 core
+        if: steps.gate.outputs.skip != 'true'
         run: |
           arduino-cli config init
           arduino-cli core update-index --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
           arduino-cli core install esp32:esp32
 
       - name: Compile firmware
+        if: steps.gate.outputs.skip != 'true'
         run: |
-          # Semantic versioning: 1.2.<run_number> (device baseline is 1.2.0)
-          VER="1.2.${{ github.run_number }}"
-          echo "FW_VERSION=$VER" >> "$GITHUB_ENV"
           mkdir -p sketch/AircraftLights build
           cp AircraftLights.ino sketch/AircraftLights/
           arduino-cli compile \
             --fqbn "esp32:esp32:esp32s3:FlashSize=8M,PartitionScheme=default_8MB,CDCOnBoot=cdc" \
-            --build-property "compiler.cpp.extra_flags=-DFW_VERSION=\"${VER}\"" \
+            --build-property "compiler.cpp.extra_flags=-DFW_VERSION=\"${FW_VERSION}\"" \
             --output-dir build \
             sketch/AircraftLights
           test -f build/AircraftLights.ino.bin
           ls -la build
 
       - name: Publish GitHub Release
+        if: steps.gate.outputs.skip != 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.FW_VERSION }}
+          target_commitish: ${{ github.sha }}
           name: AircraftLights ${{ env.FW_VERSION }}
           body: |
             ## What's new in ${{ env.FW_VERSION }}
