@@ -1113,16 +1113,19 @@ let syncTimer = null;
 let syncInFlight = false;
 let syncPending = false;
 let espClockOffset = null; // espMillis ≈ performance.now() + espClockOffset
+// Physical LEDs lag the math slightly (PWM/driver + perception); delay preview to match.
+const PREVIEW_LAG_MS = 300;
 
 function applyEspClock(espNow, tSend, tRecv){
   if (typeof espNow !== 'number') return;
   const rtt = Math.max(0, tRecv - tSend);
-  const sample = (espNow + rtt / 2) - tRecv;
+  // Bias toward later ESP time (full RTT) so preview does not run ahead of hardware
+  const sample = (espNow + rtt) - tRecv;
   espClockOffset = (espClockOffset == null) ? sample : (espClockOffset * 0.72 + sample * 0.28);
 }
 
 function espNowMs(){
-  return Math.floor(performance.now() + (espClockOffset || 0));
+  return Math.floor(performance.now() + (espClockOffset || 0) - PREVIEW_LAG_MS);
 }
 
 const AIRCRAFT = {
