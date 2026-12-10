@@ -1,0 +1,59 @@
+name: Firmware OTA Release
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - "AircraftLights.ino"
+      - ".github/workflows/firmware-ota.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Arduino CLI
+        uses: arduino/setup-arduino-cli@v2
+
+      - name: Install ESP32 core
+        run: |
+          arduino-cli config init
+          arduino-cli core update-index --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core install esp32:esp32
+
+      - name: Compile firmware
+        run: |
+          VER="build-${{ github.run_number }}"
+          echo "FW_VERSION=$VER" >> "$GITHUB_ENV"
+          # Arduino requires folder name == sketch .ino name (repo root is AircraftLights-MSFS24)
+          mkdir -p sketch/AircraftLights build
+          cp AircraftLights.ino sketch/AircraftLights/
+          arduino-cli compile \
+            --fqbn "esp32:esp32:esp32s3:FlashSize=8M,PartitionScheme=default_8MB,CDCOnBoot=cdc" \
+            --build-property "compiler.cpp.extra_flags=-DFW_VERSION=\"${VER}\"" \
+            --output-dir build \
+            sketch/AircraftLights
+          # Normalize artifact name for the release + device GH_BIN_NAME
+          test -f build/AircraftLights.ino.bin
+          ls -la build
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.FW_VERSION }}
+          name: Firmware ${{ env.FW_VERSION }}
+          body: |
+            Automatic OTA build from commit `${{ github.sha }}`.
+            ESP32 boards with GitHub auto-update enabled will install this release when it becomes `/releases/latest`.
+          files: |
+            build/AircraftLights.ino.bin
+          fail_on_unmatched_files: true
+          make_latest: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
