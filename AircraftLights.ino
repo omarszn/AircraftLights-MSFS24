@@ -826,7 +826,13 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
 <title>MSFS 2024 Exterior Lights</title>
 <style>
   :root { --bg:#0d1117; --card:#161b22; --border:#30363d; --text:#e6edf3; --muted:#8b949e; --accent:#2f81f7; --green:#30d158; }
-  * { box-sizing:border-box; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  * { box-sizing:border-box; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; scrollbar-width:thin; scrollbar-color:#484f58 #0d1117; }
+  *::-webkit-scrollbar { width:8px; height:8px; }
+  *::-webkit-scrollbar-track { background:#0d1117; border-radius:8px; }
+  *::-webkit-scrollbar-thumb { background:#484f58; border-radius:8px; border:2px solid #0d1117; }
+  *::-webkit-scrollbar-thumb:hover { background:#6e7681; }
+  *::-webkit-scrollbar-button { display:none !important; width:0 !important; height:0 !important; }
+  *::-webkit-scrollbar-corner { background:transparent; }
   html, body { height:100%; margin:0; background:var(--bg); color:var(--text); overflow:hidden; }
   body { display:flex; align-items:center; justify-content:center; padding:10px 16px; }
   .shell { width:100%; max-width:1180px; height:100%; max-height:800px; display:flex; flex-direction:column; gap:9px; overflow:hidden; min-height:0; }
@@ -879,7 +885,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   .fw-fill { height:100%; width:0%; background:var(--accent); transition:width 0.2s ease; }
   .fw-notes { margin:0 0 2px; padding:8px 10px; background:#0d1117; border:1px solid var(--border); border-radius:7px; }
   .fw-notes-label { font-size:0.62rem; letter-spacing:0.06em; text-transform:uppercase; color:#58a6ff; margin-bottom:4px; font-weight:600; }
-  .fw-notes-body { color:#c9d1d9; font-size:0.7rem; white-space:pre-wrap; line-height:1.4; max-height:56px; overflow:auto; }
+  .fw-notes-body { color:#c9d1d9; font-size:0.7rem; white-space:pre-wrap; line-height:1.4; max-height:72px; overflow:auto; overflow-x:hidden; }
   .fw-spin { display:inline-block; width:11px; height:11px; border:2px solid rgba(139,148,158,0.35); border-top-color:var(--accent); border-radius:50%; animation:fwspin .7s linear infinite; vertical-align:-2px; margin-right:6px; }
   #fwProgRow { font-size:0.68rem; color:var(--muted); }
   @keyframes fwspin { to { transform:rotate(360deg); } }
@@ -1627,7 +1633,13 @@ const char UPDATE_HTML[] PROGMEM = R"rawliteral(
 <title>AircraftLights Settings</title>
 <style>
   :root { --bg:#0d1117; --card:#161b22; --border:#30363d; --text:#e6edf3; --muted:#8b949e; --accent:#2f81f7; --green:#30d158; --red:#f85149; }
-  * { box-sizing:border-box; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  * { box-sizing:border-box; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; scrollbar-width:thin; scrollbar-color:#484f58 #0d1117; }
+  *::-webkit-scrollbar { width:8px; height:8px; }
+  *::-webkit-scrollbar-track { background:#0d1117; border-radius:8px; }
+  *::-webkit-scrollbar-thumb { background:#484f58; border-radius:8px; border:2px solid #0d1117; }
+  *::-webkit-scrollbar-thumb:hover { background:#6e7681; }
+  *::-webkit-scrollbar-button { display:none !important; width:0 !important; height:0 !important; }
+  *::-webkit-scrollbar-corner { background:transparent; }
   body { margin:0; min-height:100vh; background:var(--bg); color:var(--text); display:flex; align-items:center; justify-content:center; padding:20px; }
   .wrap { width:100%; max-width:480px; display:flex; flex-direction:column; gap:12px; }
   .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:22px 24px; }
@@ -1656,7 +1668,7 @@ const char UPDATE_HTML[] PROGMEM = R"rawliteral(
   .hint { font-size:0.72rem; color:var(--muted); margin-top:12px; line-height:1.4; }
   #ghNotes { display:none; margin:0 0 12px; padding:12px 14px; background:linear-gradient(180deg,#121821 0%,#0d1117 100%); border:1px solid var(--border); border-radius:8px; }
   #ghNotes .fw-notes-label { font-size:0.65rem; letter-spacing:0.06em; text-transform:uppercase; color:#58a6ff; margin-bottom:6px; font-weight:600; }
-  #ghNotes .fw-notes-body { color:#c9d1d9; font-size:0.78rem; white-space:pre-wrap; line-height:1.45; max-height:120px; overflow:auto; }
+  #ghNotes .fw-notes-body { color:#c9d1d9; font-size:0.78rem; white-space:pre-wrap; line-height:1.45; max-height:120px; overflow:auto; overflow-x:hidden; }
   #ghProgWrap { display:none; margin-bottom:12px; }
   #ghProgLabel { font-size:0.78rem; color:var(--muted); margin-bottom:6px; display:flex; align-items:center; gap:8px; }
   .field { margin-bottom:10px; }
