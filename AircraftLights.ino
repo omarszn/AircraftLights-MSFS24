@@ -101,6 +101,7 @@ String ghRemoteVersion = "";
 String ghReleaseNotes = "";
 String ghPendingBinUrl = "";
 volatile int otaPercent = -1;          // -1 idle, 0..100 in progress
+volatile int otaSpeedBps = 0;          // download throughput (bytes/sec)
 char otaPhaseBuf[40] = "Idle";
 volatile bool otaTaskActive = false;
 
@@ -230,6 +231,7 @@ bool flashFromHttpsUrl(const String& url, String& errOut) {
   errOut = "";
   strncpy(otaPhaseBuf, "Downloading", sizeof(otaPhaseBuf) - 1);
   otaPercent = 0;
+  otaSpeedBps = 0;
 
   WiFiClientSecure client;
   client.setInsecure();
@@ -261,6 +263,8 @@ bool flashFromHttpsUrl(const String& url, String& errOut) {
   uint8_t buf[1024];
   int remaining = contentLen;
   size_t written = 0;
+  uint32_t speedWindowStart = millis();
+  size_t speedWindowBytes = 0;
   while (http.connected() && (remaining > 0 || contentLen < 0)) {
     size_t avail = stream->available();
     if (avail) {
@@ -273,6 +277,7 @@ bool flashFromHttpsUrl(const String& url, String& errOut) {
         return false;
       }
       written += (size_t)rd;
+      speedWindowBytes += (size_t)rd;
       if (remaining > 0) remaining -= rd;
       if (contentLen > 0) {
         int pct = (int)((written * 90UL) / (size_t)contentLen);
@@ -280,6 +285,12 @@ bool flashFromHttpsUrl(const String& url, String& errOut) {
         otaPercent = pct;
       } else if (written > 0) {
         otaPercent = 45;
+      }
+      uint32_t elapsed = millis() - speedWindowStart;
+      if (elapsed >= 400) {
+        otaSpeedBps = (int)((speedWindowBytes * 1000UL) / elapsed);
+        speedWindowStart = millis();
+        speedWindowBytes = 0;
       }
     } else {
       delay(1);
@@ -290,6 +301,7 @@ bool flashFromHttpsUrl(const String& url, String& errOut) {
   http.end();
   strncpy(otaPhaseBuf, "Updating system", sizeof(otaPhaseBuf) - 1);
   otaPercent = 95;
+  otaSpeedBps = 0;
   if (!Update.end(true)) {
     errOut = "Update.end failed";
     Update.printError(Serial);
@@ -563,6 +575,7 @@ String ghStatusJson() {
   s += "\"newer\":" + String(newer ? 1 : 0) + ",";
   s += "\"busy\":" + String((otaBusy || otaTaskActive) ? 1 : 0) + ",";
   s += "\"pct\":" + String((int)otaPercent) + ",";
+  s += "\"bps\":" + String((int)otaSpeedBps) + ",";
   s += "\"phase\":\"" + jsonEscape(String(otaPhaseBuf)) + "\",";
   s += "\"auto\":" + String(cfgGhAuto) + ",";
   s += "\"ok\":" + String(githubConfigured() ? 1 : 0) + ",";
@@ -1433,7 +1446,15 @@ fetch('/config', { cache: 'no-store' }).then(r=>r.json()).then(c=>{
       progRow.style.display = 'block';
       bar.style.width = Math.max(0, Math.min(100, d.pct)) + '%';
       const phase = d.phase || 'Updating';
-      progText.textContent = phase + ' — ' + d.pct + '%';
+      let line = phase + ' — ' + d.pct + '%';
+      if (d.bps > 0 && /download/i.test(phase)) {
+        const bps = Number(d.bps);
+        const spd = bps >= 1048576 ? (bps/1048576).toFixed(1) + ' MB/s'
+                  : bps >= 1024 ? Math.round(bps/1024) + ' KB/s'
+                  : bps + ' B/s';
+        line += ' · ' + spd;
+      }
+      progText.textContent = line;
     } else if (!d.busy) {
       barWrap.style.display = 'none';
       progRow.style.display = 'none';
@@ -1669,7 +1690,16 @@ function paintGh(d){
   if (d.busy && d.pct >= 0) {
     ghProgWrap.style.display = 'block';
     ghFill.style.width = Math.max(0, Math.min(100, d.pct)) + '%';
-    ghProgText.textContent = (d.phase || 'Updating') + ' — ' + d.pct + '%';
+    const phase = d.phase || 'Updating';
+    let line = phase + ' — ' + d.pct + '%';
+    if (d.bps > 0 && /download/i.test(phase)) {
+      const bps = Number(d.bps);
+      const spd = bps >= 1048576 ? (bps/1048576).toFixed(1) + ' MB/s'
+                : bps >= 1024 ? Math.round(bps/1024) + ' KB/s'
+                : bps + ' B/s';
+      line += ' · ' + spd;
+    }
+    ghProgText.textContent = line;
   } else if (!d.busy) {
     ghProgWrap.style.display = 'none';
   }
