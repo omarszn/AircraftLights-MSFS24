@@ -77,7 +77,7 @@ int cfgSync = 1;
 int cfgAlt  = 0;
 int cfgMtim = 0;
 
-// Default timing ≈ Boeing: single strobe pulse + independent beacon (~50–60 FPM)
+// Default timing ≈ Boeing: single strobe pulse + independent beacon (~50-60 FPM)
 int cfgCnt  = 1;
 int cfgSc   = 1200;
 int cfgSp   = 50;
@@ -1090,7 +1090,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
           <button id="acBizjet" onclick="aircraftPreset('bizjet')">Bizjet 2×</button>
         </div>
         <div class="row">
-          <div><label>Flashes per Burst</label><span class="hint">Pulses per strobe trigger (1x – 10x)</span></div>
+          <div><label>Flashes per Burst</label><span class="hint">Pulses per strobe trigger (1x - 10x)</span></div>
           <div style="display:flex;align-items:center;"><input type="range" id="sCnt" min="1" max="10" step="1" value="1" oninput="upd()"><span class="val" id="vSCnt">1x</span></div>
         </div>
         <div class="row">
@@ -1170,7 +1170,7 @@ function espNowMs(){
 const AIRCRAFT = {
   // Boeing: typically single wingtip flash ~50 FPM; beacon independent ~60 FPM (often unsynced to strobes)
   boeing:  { sync:1, alt:0, cnt:1, sc:1200, sp:50, bc:1000, bp:90 },
-  // Airbus: wingtip double-flash ~55–60 FPM, then red beacon in sequence
+  // Airbus: wingtip double-flash ~55-60 FPM, then red beacon in sequence
   airbus:  { sync:1, alt:1, cnt:2, sc:1100, sp:45, bc:1100, bp:100 },
   // Embraer E-Jets: commonly read as synced double-flash wingtip look
   embraer: { sync:1, alt:0, cnt:2, sc:1200, sp:50, bc:1000, bp:90 },
@@ -1706,7 +1706,7 @@ const char UPDATE_HTML[] PROGMEM = R"rawliteral(
       <div class="row">
         <button type="button" id="btnLagReset" class="secondary">Reset 0 ms</button>
       </div>
-      <p class="hint">Saved to flash with your other lighting prefs. Range 0–1000 ms. Default is 0 (no delay).</p>
+      <p class="hint">Saved to flash with your other lighting prefs. Range 0-1000 ms. Default is 0 (no delay).</p>
     </div>
     <div class="card">
       <h2>Firmware updates</h2>

@@ -102,7 +102,7 @@ Loads a typical sync / burst / timing recipe (you can still fine-tune sliders af
 
 | Control | What it does |
 |---------|----------------|
-| **Flashes per Burst** | How many strobe pulses in each burst (1×–10×). |
+| **Flashes per Burst** | How many strobe pulses in each burst (1×-10×). |
 | **Strobe Cycle Speed** | How often the whole strobe sequence repeats (ms). Longer = fewer flashes per minute. |
 | **Strobe Flash Pulse** | How long each individual strobe flash stays lit (ms). Editable only when **Pulse: MANUAL**. |
 | **Beacon Cycle Speed** | How often the red beacon flashes (ms). |
@@ -112,7 +112,7 @@ Loads a typical sync / burst / timing recipe (you can still fine-tune sliders af
 
 ## Channel Brightness & Power Limit
 
-Per-channel brightness (0–100%) for PWM drive. Values are scaled by the safety cap.
+Per-channel brightness (0-100%) for PWM drive. Values are scaled by the safety cap.
 
 | Control | What it does |
 |---------|----------------|
@@ -121,7 +121,7 @@ Per-channel brightness (0–100%) for PWM drive. Values are scaled by the safety
 | **Left White Strobe (GPIO 6)** | Peak brightness of left strobe flashes. |
 | **Right White Strobe (GPIO 7)** | Peak brightness of right strobe flashes. |
 | **Top Red Beacon (GPIO 8)** | Peak brightness of beacon flashes. |
-| **USB-A Current Safety Cap** | Global scale on peak current (about 30–100%). Lower this if the USB port browns out, resets, or the LEDs flicker under load. **~85% or less** is a sensible default for many PC ports. |
+| **USB-A Current Safety Cap** | Global scale on peak current (about 30-100%). Lower this if the USB port browns out, resets, or the LEDs flicker under load. **~85% or less** is a sensible default for many PC ports. |
 
 ---
 
@@ -139,7 +139,7 @@ Per-channel brightness (0–100%) for PWM drive. Values are scaled by the safety
 
 | Control | What it does |
 |---------|----------------|
-| **Delay (0–1000 ms)** | Holds the **browser plane preview** behind the math so it can match physical LED lag. **Default is 0** (preview tracks as tightly as possible). Raise it if the on-screen plane looks ahead of the real LEDs. |
+| **Delay (0-1000 ms)** | Holds the **browser plane preview** behind the math so it can match physical LED lag. **Default is 0** (preview tracks as tightly as possible). Raise it if the on-screen plane looks ahead of the real LEDs. |
 | **Reset 0 ms** | Sets delay back to 0. |
 
 This only affects the web preview timing - not the hardware flash schedule itself.

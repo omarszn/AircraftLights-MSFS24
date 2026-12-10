@@ -8,7 +8,7 @@ Wall-projected **nav / strobe / beacon** LEDs behind your monitor, driven from U
 
 ## Disclaimer - proceed at your own risk
 
-This project is **educational / hobbyist** only. Building it involves soldering (including bridging ESP32 IN–OUT pads), high-power LEDs, and USB current draw. That can cause shorts, overheating, fire, or damage to your PC / USB ports / hardware.
+This project is **educational / hobbyist** only. Building it involves soldering (including bridging ESP32 IN-OUT pads), high-power LEDs, and USB current draw. That can cause shorts, overheating, fire, or damage to your PC / USB ports / hardware.
 
 **The author assumes no responsibility or liability** for injury, property damage, fire, hardware loss, or any other damages from using or assembling this project. By building or using it, you accept full responsibility and proceed **entirely at your own risk**.
 
@@ -49,7 +49,7 @@ Wi-Fi credentials are stored in NVS via the setup portal (**not** hardcoded in t
 
 **Stack:** YD-ESP32-S3 → 44-pin breakout → CJMCU-2803 (ULN2803A) → 5× 3W star LEDs + 2W series resistors + 1000 µF bulk cap on 5Vin/GND.
 
-**Common-anode:** all LED `+` on the +5V bus (USB via bridged IN–OUT). Each LED `-` → resistor → ULN output. ESP32 GPIOs drive ULN inputs (active-low sink).
+**Common-anode:** all LED `+` on the +5V bus (USB via bridged IN-OUT). Each LED `-` → resistor → ULN output. ESP32 GPIOs drive ULN inputs (active-low sink).
 
 | Light | GPIO | ULN | Resistor |
 |-------|------|-----|----------|
@@ -63,7 +63,7 @@ Wi-Fi credentials are stored in NVS via the setup portal (**not** hardcoded in t
 
 - Cap polarity: stripe = **GND**  
 - Shared GND: ESP32 ↔ ULN ↔ cap  
-- After bridging **IN–OUT**, never also feed external 5V into 5Vin  
+- After bridging **IN-OUT**, never also feed external 5V into 5Vin  
 - Keep the **USB current safety cap** ≤ ~85% (lower if ports brown out)
 
 Assembly steps, silkscreen offsets, and troubleshooting → **PDF**.
