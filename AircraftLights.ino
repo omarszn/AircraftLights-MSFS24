@@ -93,6 +93,7 @@ int cfgCap  = 85;
 int cfgGhLocal = 1;      // 1 = air-gapped: never contact GitHub (default)
 int cfgGhAutoCheck = 0;  // periodic GitHub check (requires Local only OFF)
 int cfgGhAutoUpdate = 0; // auto-download+flash when newer (requires auto-check)
+int cfgLag = 300;        // browser live-preview delay vs physical LEDs (ms)
 
 bool flashDirty = false;
 uint32_t lastChangeMs = 0;
@@ -406,6 +407,7 @@ void savePrefs() {
   prefs.putInt("ghlag", cfgGhLocal);
   prefs.putInt("ghchk", cfgGhAutoCheck);
   prefs.putInt("ghupd", cfgGhAutoUpdate);
+  prefs.putInt("plag",  cfgLag);
   prefs.end();
   flashDirty = false;
 }
@@ -482,6 +484,7 @@ void loadPrefs() {
   cfgGhLocal = prefs.getInt("ghlag", 1) ? 1 : 0;
   cfgGhAutoCheck = prefs.getInt("ghchk", 0) ? 1 : 0;
   cfgGhAutoUpdate = prefs.getInt("ghupd", 0) ? 1 : 0;
+  cfgLag = constrain(prefs.getInt("plag", cfgLag), 0, 1000);
   if (cfgGhLocal) {
     cfgGhAutoCheck = 0;
     cfgGhAutoUpdate = 0;
@@ -578,6 +581,7 @@ String configJson() {
   s += "\"ghlocal\":" + String(cfgGhLocal) + ",";
   s += "\"ghchk\":" + String(cfgGhAutoCheck) + ",";
   s += "\"ghupd\":" + String(cfgGhAutoUpdate) + ",";
+  s += "\"lag\":" + String(cfgLag) + ",";
   s += "\"fw\":\"" + String(FW_VERSION) + "\",";
   s += "\"ghok\":" + String(githubConfigured() ? 1 : 0) + ",";
   s += "\"now\":" + String(millis());
@@ -1142,8 +1146,8 @@ let syncTimer = null;
 let syncInFlight = false;
 let syncPending = false;
 let espClockOffset = null; // espMillis ≈ performance.now() + espClockOffset
-// Physical LEDs lag the math slightly (PWM/driver + perception); delay preview to match.
-const PREVIEW_LAG_MS = 300;
+// Physical LEDs lag the math slightly (PWM/driver + perception); adjustable in Settings.
+let previewLagMs = 300;
 
 function applyEspClock(espNow, tSend, tRecv){
   if (typeof espNow !== 'number') return;
@@ -1154,7 +1158,7 @@ function applyEspClock(espNow, tSend, tRecv){
 }
 
 function espNowMs(){
-  return Math.floor(performance.now() + (espClockOffset || 0) - PREVIEW_LAG_MS);
+  return Math.floor(performance.now() + (espClockOffset || 0) - previewLagMs);
 }
 
 const AIRCRAFT = {
@@ -1433,6 +1437,7 @@ function setLinkOnline(on){
   bBcn.value = c.bc; bCap.value = c.cap;
   const fv = document.getElementById('fwVer');
   if (fv && c.fw) fv.textContent = c.fw;
+  if (typeof c.lag === 'number') previewLagMs = Math.max(0, Math.min(1000, c.lag|0));
   window.__ghLocal = c.ghlocal ? 1 : 0;
   const fwMsg = document.getElementById('fwUpdMsg');
   const fwChk = document.getElementById('btnFwCheck');
@@ -1660,6 +1665,7 @@ const char UPDATE_HTML[] PROGMEM = R"rawliteral(
   #wifiMsg { font-size:0.8rem; color:var(--muted); min-height:1.2em; margin:8px 0 10px; }
   #wifiMsg.ok { color:var(--green); }
   #wifiMsg.err { color:var(--red); }
+  #lagSlider { width:100%; accent-color:var(--accent); }
 </style>
 </head>
 <body>
@@ -1677,6 +1683,18 @@ const char UPDATE_HTML[] PROGMEM = R"rawliteral(
         <button type="button" id="btnWifi">Save &amp; Reboot</button>
       </div>
       <p class="hint">Setup hotspot: <code>AircraftLights-Setup</code> (open) → <code>http://4.3.2.1/</code> · Or hold <strong>BOOT</strong> 2s at reset.</p>
+    </div>
+    <div class="card">
+      <h2>Live preview delay</h2>
+      <p class="sub" style="margin-bottom:10px;">Compensates for physical LED lag so the dashboard plane matches the hardware. Higher = preview waits longer.</p>
+      <div class="field">
+        <label for="lagSlider">Delay <strong id="lagVal">300</strong> ms</label>
+        <input id="lagSlider" type="range" min="0" max="1000" step="10" value="300">
+      </div>
+      <div class="row">
+        <button type="button" id="btnLagReset" class="secondary">Reset 300 ms</button>
+      </div>
+      <p class="hint">Saved to flash with your other lighting prefs. Range 0–1000 ms.</p>
     </div>
     <div class="card">
       <h2>Firmware updates</h2>
@@ -1994,6 +2012,25 @@ document.getElementById('btnWifiForget').onclick = ()=>{
     document.getElementById('wifiMsg').textContent='Cleared. Rebooting to setup hotspot…';
   }).catch(()=>{});
 };
+
+const lagSlider = document.getElementById('lagSlider');
+const lagVal = document.getElementById('lagVal');
+function paintLag(ms){
+  const v = Math.max(0, Math.min(1000, ms|0));
+  lagSlider.value = String(v);
+  lagVal.textContent = String(v);
+}
+function saveLag(ms){
+  paintLag(ms);
+  fetch('/set?lag=' + encodeURIComponent(ms), {cache:'no-store'}).catch(()=>{});
+}
+lagSlider.addEventListener('input', ()=>{ lagVal.textContent = lagSlider.value; });
+lagSlider.addEventListener('change', ()=>{ saveLag(parseInt(lagSlider.value, 10) || 0); });
+document.getElementById('btnLagReset').onclick = ()=>{ saveLag(300); };
+
+fetch('/config', {cache:'no-store'}).then(r=>r.json()).then(c=>{
+  if (typeof c.lag === 'number') paintLag(c.lag);
+}).catch(()=>{});
 
 refreshGh();
 loadWifi();
@@ -2428,6 +2465,7 @@ void handleSet() {
   if (server.hasArg("sr"))   cfgSr   = constrain(server.arg("sr").toInt(), 0, 100);
   if (server.hasArg("bc"))   cfgBc   = constrain(server.arg("bc").toInt(), 0, 100);
   if (server.hasArg("cap"))  cfgCap  = constrain(server.arg("cap").toInt(), 30, 100);
+  if (server.hasArg("lag"))  cfgLag  = constrain(server.arg("lag").toInt(), 0, 1000);
 
   flashDirty = true;
   lastChangeMs = millis();

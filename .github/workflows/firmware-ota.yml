@@ -68,25 +68,69 @@ jobs:
 
           # Notes = commits since previous 1.2.x tag (unique per release)
           PREV="$(git tag -l '1.2.*' | sort -V | tail -n1 || true)"
-          {
-            echo "## What's new in ${VER}"
-            echo
-            if [ -n "${PREV}" ]; then
-              git log --pretty=format:'- %s' "${PREV}..${SHA}"
-              echo
-            else
-              git log --pretty=format:'- %s' -8 "${SHA}"
-              echo
-            fi
-          } > release-notes.md
-          # Fallback if empty range
-          if ! grep -q '^- ' release-notes.md; then
-            {
-              echo "## What's new in ${VER}"
-              echo
-              echo "- $(git log -1 --pretty=format:'%s' ${SHA})"
-            } > release-notes.md
-          fi
+          export VER SHA PREV
+          python3 <<'PY' > release-notes.md
+          import os, subprocess, re
+
+          ver = os.environ["VER"]
+          sha = os.environ["SHA"]
+          prev = os.environ.get("PREV", "").strip()
+          rng = f"{prev}..{sha}" if prev else sha
+          extra = [] if prev else ["-n", "12"]
+          raw = subprocess.check_output(
+              ["git", "log", "--pretty=format:%s%x1f%b%x1e"] + extra + [rng],
+              text=True,
+              errors="replace",
+          )
+
+          skip_re = re.compile(
+              r"^(merge\b|bump version|ota-|chore:\s*release|update changelog)",
+              re.I,
+          )
+          items = []
+          for chunk in raw.split("\x1e"):
+              chunk = chunk.strip("\n")
+              if not chunk.strip():
+                  continue
+              parts = chunk.split("\x1f", 1)
+              subject = (parts[0] or "").strip().rstrip(".")
+              body = (parts[1] or "").strip() if len(parts) > 1 else ""
+              if not subject or skip_re.search(subject):
+                  continue
+              details = []
+              for line in body.splitlines():
+                  line = line.strip().rstrip(".")
+                  if not line:
+                      if details:
+                          break
+                      continue
+                  if line.lower().startswith("co-authored-by:"):
+                      continue
+                  if line.startswith("#"):
+                      continue
+                  details.append(line)
+                  if len(details) >= 4:
+                      break
+              items.append((subject, details))
+
+          if not items:
+              subj = subprocess.check_output(
+                  ["git", "log", "-1", "--pretty=format:%s", sha],
+                  text=True,
+                  errors="replace",
+              ).strip().rstrip(".")
+              items = [(subj or f"Firmware {ver}", [])]
+
+          print(f"## What's new in {ver}")
+          print()
+          for subject, details in items:
+              print(f"- {subject}")
+              for d in details:
+                  print(f"  - {d}")
+          print()
+          print("ESP32-S3 firmware binary is attached to this release.")
+          print("Install from the device dashboard (Settings), or flash the `.bin` manually.")
+          PY
           echo "----- release notes -----"
           cat release-notes.md
           echo "Publishing ${VER} for ${SHA}"
