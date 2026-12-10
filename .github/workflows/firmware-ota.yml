@@ -51,7 +51,6 @@ jobs:
             ## What's new in ${{ env.FW_VERSION }}
             - Latest AircraftLights firmware for ESP32-S3
             - Performance, setup portal, and lighting control updates
-            - Install from the dashboard: Check for updates → Update
           files: |
             build/AircraftLights.ino.bin
           fail_on_unmatched_files: true

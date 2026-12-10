@@ -797,23 +797,22 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   html, body { height:100%; margin:0; background:var(--bg); color:var(--text); overflow:hidden; }
   body { display:flex; align-items:center; justify-content:center; padding:10px 16px; }
   .shell { width:100%; max-width:1180px; height:100%; max-height:800px; display:flex; flex-direction:column; gap:9px; }
-  .topbar { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; flex-shrink:0; flex-wrap:wrap; }
+  .topbar { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; flex-shrink:0; }
   .topbar-left { display:flex; flex-direction:column; gap:2px; min-width:0; flex:1; }
   h1 { font-size:1.12rem; margin:0; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
   .sub { font-size:0.73rem; color:var(--muted); }
-  .sys-panel { width:min(340px, 100%); background:var(--card); border:1px solid var(--border); border-radius:10px; padding:10px 12px; flex-shrink:0; }
-  .sys-row { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  .sys-panel { width:300px; max-width:100%; background:var(--card); border:1px solid var(--border); border-radius:10px; padding:10px 12px; flex-shrink:0; display:flex; flex-direction:column; gap:8px; }
+  .sys-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
   .sys-ver { font-size:0.72rem; color:var(--muted); }
   .sys-ver strong { color:var(--text); font-weight:600; }
-  .sys-actions { display:flex; align-items:center; gap:8px; }
-  .sys-actions a { color:#58a6ff; font-size:0.72rem; text-decoration:none; font-weight:600; }
-  .sys-actions a:hover { text-decoration:underline; }
-  .sys-panel #btnFwCheck { padding:5px 10px; font-size:0.7rem; white-space:nowrap; }
-  .sys-panel #btnFwApply { width:100%; margin-top:8px; padding:7px 10px; font-size:0.74rem; background:var(--accent); border-color:var(--accent); color:#fff; }
-  .sys-upd { display:none; margin-top:10px; padding-top:10px; border-top:1px solid var(--border); }
-  .sys-upd.show { display:block; }
-  #fwUpdTitle { font-size:0.78rem; color:var(--text); font-weight:600; margin:0 0 8px; }
-  #fwUpdMsg { font-size:0.7rem; color:var(--muted); }
+  .sys-head a { color:#58a6ff; font-size:0.72rem; text-decoration:none; font-weight:600; white-space:nowrap; }
+  .sys-head a:hover { text-decoration:underline; }
+  .sys-panel #btnFwCheck, .sys-panel #btnFwApply { width:100%; padding:7px 10px; font-size:0.72rem; }
+  .sys-panel #btnFwApply { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .sys-upd { display:none; flex-direction:column; gap:8px; padding-top:8px; border-top:1px solid var(--border); }
+  .sys-upd.show { display:flex; }
+  #fwUpdTitle { font-size:0.78rem; color:var(--text); font-weight:600; margin:0; }
+  #fwUpdMsg { display:block; font-size:0.68rem; color:var(--muted); min-height:0; }
   .badge { font-size:0.7rem; padding:2px 9px; border-radius:12px; background:#1f2937; color:var(--green); border:1px solid var(--border); transition:0.2s; }
   .link-badge { font-size:0.7rem; padding:2px 9px; border-radius:12px; border:1px solid var(--border); font-weight:600; transition:0.2s; }
   .link-badge.online { background:#12261a; color:var(--green); border-color:#238636; }
@@ -854,6 +853,8 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   @media (max-width: 860px) {
     html, body { height:auto; overflow:auto; }
     .shell { max-height:none; }
+    .topbar { flex-direction:column; }
+    .sys-panel { width:100%; }
     .grid { grid-template-columns:1fr; }
     .btn-phase { grid-template-columns:repeat(3, 1fr); }
     .btn-acft { grid-template-columns:repeat(2, 1fr); }
@@ -868,13 +869,12 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
       <span class="sub">ESP32-S3 5-Channel Hardware &amp; Live Browser Simulator (UDP :4210)</span>
     </div>
     <div class="sys-panel">
-      <div class="sys-row">
-        <div class="sys-ver">Version <strong id="fwVer">…</strong> <span id="fwUpdMsg"></span></div>
-        <div class="sys-actions">
-          <button type="button" id="btnFwCheck">Check for updates</button>
-          <a href="/update">Settings</a>
-        </div>
+      <div class="sys-head">
+        <div class="sys-ver">Version <strong id="fwVer">…</strong></div>
+        <a href="/update">Settings</a>
       </div>
+      <div id="fwUpdMsg"></div>
+      <button type="button" id="btnFwCheck">Check for updates</button>
       <div class="sys-upd" id="fwUpdPanel">
         <div id="fwUpdTitle"></div>
         <div class="fw-notes" id="fwNotes" style="display:none;"><div class="fw-notes-label">What&apos;s new</div><div class="fw-notes-body" id="fwNotesBody"></div></div>
@@ -1435,6 +1435,7 @@ function setLinkOnline(on){
       if (/ESP32 boards with GitHub/i.test(l)) return false;
       if (/Baseline USB builds/i.test(l)) return false;
       if (/Install from the device/i.test(l)) return false;
+      if (/Install from the dashboard/i.test(l)) return false;
       if (/OTA package/i.test(l)) return false;
       return true;
     }).map(l=>l.replace(/^[-*•]\s+/, '• '));
@@ -1462,7 +1463,7 @@ function setLinkOnline(on){
         : ('Update to version ' + (d.remote || '…'));
       showNotes(d.notes, d.remote);
       btnApply.style.display = d.busy ? 'none' : 'block';
-      btnApply.textContent = 'Update to version ' + (d.remote || '');
+      btnApply.textContent = 'Install ' + (d.remote || '');
     } else {
       panel.classList.remove('show');
     }
