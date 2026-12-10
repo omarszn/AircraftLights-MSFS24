@@ -93,7 +93,7 @@ int cfgCap  = 85;
 int cfgGhLocal = 1;      // 1 = air-gapped: never contact GitHub (default)
 int cfgGhAutoCheck = 0;  // periodic GitHub check (requires Local only OFF)
 int cfgGhAutoUpdate = 0; // auto-download+flash when newer (requires auto-check)
-int cfgLag = 300;        // browser live-preview delay vs physical LEDs (ms)
+int cfgLag = 0;          // browser live-preview delay vs physical LEDs (ms)
 
 bool flashDirty = false;
 uint32_t lastChangeMs = 0;
@@ -1153,7 +1153,7 @@ let syncInFlight = false;
 let syncPending = false;
 let espClockOffset = null; // espMillis ≈ performance.now() + espClockOffset
 // Physical LEDs lag the math slightly (PWM/driver + perception); adjustable in Settings.
-let previewLagMs = 300;
+let previewLagMs = 0;
 
 function applyEspClock(espNow, tSend, tRecv){
   if (typeof espNow !== 'number') return;
@@ -1700,13 +1700,13 @@ const char UPDATE_HTML[] PROGMEM = R"rawliteral(
       <h2>Live preview delay</h2>
       <p class="sub" style="margin-bottom:10px;">Compensates for physical LED lag so the dashboard plane matches the hardware. Higher = preview waits longer.</p>
       <div class="field">
-        <label for="lagSlider">Delay <strong id="lagVal">300</strong> ms</label>
-        <input id="lagSlider" type="range" min="0" max="1000" step="10" value="300">
+        <label for="lagSlider">Delay <strong id="lagVal">0</strong> ms</label>
+        <input id="lagSlider" type="range" min="0" max="1000" step="10" value="0">
       </div>
       <div class="row">
-        <button type="button" id="btnLagReset" class="secondary">Reset 300 ms</button>
+        <button type="button" id="btnLagReset" class="secondary">Reset 0 ms</button>
       </div>
-      <p class="hint">Saved to flash with your other lighting prefs. Range 0–1000 ms.</p>
+      <p class="hint">Saved to flash with your other lighting prefs. Range 0–1000 ms. Default is 0 (no delay).</p>
     </div>
     <div class="card">
       <h2>Firmware updates</h2>
@@ -1737,7 +1737,7 @@ const char UPDATE_HTML[] PROGMEM = R"rawliteral(
         <button type="button" id="btnCheck" class="secondary"><span id="chkSpin" class="spin" style="display:none;width:12px;height:12px;border-width:2px;"></span><span id="chkLbl">Check for updates</span></button>
         <button type="button" id="btnApply">Update to latest</button>
       </div>
-      <p class="hint">Default is <strong>Local only</strong> — no outbound update traffic. Turn Local only off to allow GitHub checks. Manual .bin upload below always works offline. Versions use <strong>1.2.x</strong>.</p>
+      <p class="hint">Default is <strong>Local only</strong> — no outbound update traffic. Turn Local only off to allow GitHub checks. Manual .bin upload below always works offline.</p>
     </div>
     <div class="card">
       <h2>Manual .bin upload</h2>
@@ -2038,7 +2038,7 @@ function saveLag(ms){
 }
 lagSlider.addEventListener('input', ()=>{ lagVal.textContent = lagSlider.value; });
 lagSlider.addEventListener('change', ()=>{ saveLag(parseInt(lagSlider.value, 10) || 0); });
-document.getElementById('btnLagReset').onclick = ()=>{ saveLag(300); };
+document.getElementById('btnLagReset').onclick = ()=>{ saveLag(0); };
 
 fetch('/config', {cache:'no-store'}).then(r=>r.json()).then(c=>{
   if (typeof c.lag === 'number') paintLag(c.lag);

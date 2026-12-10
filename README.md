@@ -1,6 +1,6 @@
 # AircraftLights — MSFS 2024
 
-**Version 1.2.x** — ESP32-S3 exterior aircraft lighting for Microsoft Flight Simulator 2024: live SimConnect → UDP sync, on-device web dashboard, and first-boot Wi‑Fi setup.
+ESP32-S3 exterior aircraft lighting for Microsoft Flight Simulator 2024: live SimConnect → UDP sync, on-device web dashboard, and first-boot Wi‑Fi setup.
 
 Wall-projected **nav / strobe / beacon** LEDs behind your monitor, driven from USB power through a ULN2803A (CJMCU-2803).
 
@@ -23,6 +23,7 @@ License: MIT (software provided **AS IS**, without warranty).
 | Path | Role |
 |------|------|
 | `AircraftLights.ino` | ESP32-S3 firmware (PWM lights, captive Wi‑Fi portal, web UI, OTA) |
+| [`DASHBOARD_MANUAL.md`](DASHBOARD_MANUAL.md) | Dashboard & Settings control reference (every button / slider) |
 | `MSFS2024_Aircraft_Lighting_Build_Guide.pdf` | Full hardware build, wiring, pinout, SimConnect bridge |
 | `.github/workflows/firmware-ota.yml` | CI build → GitHub Release for over-the-air updates |
 
@@ -39,6 +40,8 @@ License: MIT (software provided **AS IS**, without warranty).
 5. On the sim PC: install SimConnect bridge (script in the PDF), run with MSFS 2024, set dashboard to **MSFS 2024 UDP Auto** (UDP **4210**)
 
 Wi‑Fi credentials are stored in NVS via the setup portal — **not** hardcoded in the sketch.
+
+**UI help:** see **[Dashboard & Settings Manual](DASHBOARD_MANUAL.md)** for what each control does.
 
 ---
 
@@ -72,7 +75,9 @@ Assembly steps, silkscreen offsets, and troubleshooting → **PDF**.
 - Manual simulation + **MSFS UDP Auto** (nav / beacon / strobe)  
 - Flight-phase presets and Boeing / Airbus-style strobe timing  
 - Brightness per channel + USB current safety slider  
-- Captive setup portal + **ArduinoOTA** / web `/update` + optional **GitHub Releases** OTA (`GH_OWNER` / `GH_REPO` in the sketch)
+- Adjustable live-preview delay (default **0 ms**) in Settings  
+- Captive setup portal + **ArduinoOTA** / web `/update` + optional **GitHub Releases** OTA (`GH_OWNER` / `GH_REPO` in the sketch)  
+- **Local only** update mode by default (air-gapped until you opt in)
 
 ---
 
@@ -91,6 +96,7 @@ Full script: see the PDF (section 6).
 ## Docs
 
 - **This README** — overview and safe quick path  
+- **[Dashboard & Settings Manual](DASHBOARD_MANUAL.md)** — description of every button and slider  
 - **[Build guide PDF](MSFS2024_Aircraft_Lighting_Build_Guide.pdf)** — BOM, wiring diagram, assembly, bridge code, troubleshooting  
 
 *Proceed at your own risk.*
