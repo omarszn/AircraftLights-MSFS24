@@ -37,9 +37,9 @@ DNSServer dnsServer;
 // ==================================================
 // 1b. GITHUB OTA (auto-update from Releases)
 // ==================================================
-// CI injects -DFW_VERSION=\"build-N\" on each push. Local USB flashes use the fallback below.
+// CI injects -DFW_VERSION=\"1.2.N\" on each push. USB / local builds use 1.2.0 below.
 #ifndef FW_VERSION
-#define FW_VERSION "0.0.0-local"
+#define FW_VERSION "1.2.0"
 #endif
 // Set these to your public GitHub repo (required for online updates)
 const char* GH_OWNER = "omarszn";
@@ -98,6 +98,11 @@ uint32_t lastGhCheckMs = 0;
 bool ghFirstCheckDone = false;
 String ghLastMsg = "Not checked yet";
 String ghRemoteVersion = "";
+String ghReleaseNotes = "";
+String ghPendingBinUrl = "";
+volatile int otaPercent = -1;          // -1 idle, 0..100 in progress
+char otaPhaseBuf[40] = "Idle";
+volatile bool otaTaskActive = false;
 
 // Core 3.x pin-based LEDC API (matches ledcAttach / ledcWrite used below)
 void allLedsOff() {
@@ -125,6 +130,33 @@ String jsonExtractString(const String& json, const char* key) {
   return json.substring(start, end);
 }
 
+// Parse a JSON string value (handles \\n \\r \\t \\\" \\\\); used for release notes body
+String jsonExtractJsonString(const String& json, const char* key) {
+  String pattern = String("\"") + key + "\":\"";
+  int start = json.indexOf(pattern);
+  if (start < 0) return "";
+  start += pattern.length();
+  String out;
+  out.reserve(256);
+  for (int i = start; i < (int)json.length(); i++) {
+    char c = json.charAt(i);
+    if (c == '\\' && i + 1 < (int)json.length()) {
+      char n = json.charAt(++i);
+      if (n == 'n') out += '\n';
+      else if (n == 'r') out += '\r';
+      else if (n == 't') out += '\t';
+      else if (n == '"') out += '"';
+      else if (n == '\\') out += '\\';
+      else out += n;
+    } else if (c == '"') {
+      break;
+    } else {
+      out += c;
+    }
+  }
+  return out;
+}
+
 String jsonFindBinDownloadUrl(const String& json) {
   const char* marker = "\"browser_download_url\":\"";
   int pos = 0;
@@ -143,9 +175,10 @@ String jsonFindBinDownloadUrl(const String& json) {
   return "";
 }
 
-bool fetchGithubLatest(String& tagOut, String& binUrlOut, String& errOut) {
+bool fetchGithubLatest(String& tagOut, String& binUrlOut, String& notesOut, String& errOut) {
   tagOut = "";
   binUrlOut = "";
+  notesOut = "";
   errOut = "";
   if (!githubConfigured()) {
     errOut = "Set GH_OWNER in AircraftLights.ino to your GitHub username";
@@ -178,7 +211,10 @@ bool fetchGithubLatest(String& tagOut, String& binUrlOut, String& errOut) {
   http.end();
 
   tagOut = jsonExtractString(body, "tag_name");
+  if (tagOut.startsWith("v") || tagOut.startsWith("V")) tagOut.remove(0, 1);
   binUrlOut = jsonFindBinDownloadUrl(body);
+  notesOut = jsonExtractJsonString(body, "body");
+  notesOut.trim();
   if (tagOut.isEmpty()) {
     errOut = "No releases found (push to GitHub to create one)";
     return false;
@@ -192,6 +228,9 @@ bool fetchGithubLatest(String& tagOut, String& binUrlOut, String& errOut) {
 
 bool flashFromHttpsUrl(const String& url, String& errOut) {
   errOut = "";
+  strncpy(otaPhaseBuf, "Downloading", sizeof(otaPhaseBuf) - 1);
+  otaPercent = 0;
+
   WiFiClientSecure client;
   client.setInsecure();
   HTTPClient http;
@@ -221,6 +260,7 @@ bool flashFromHttpsUrl(const String& url, String& errOut) {
 
   uint8_t buf[1024];
   int remaining = contentLen;
+  size_t written = 0;
   while (http.connected() && (remaining > 0 || contentLen < 0)) {
     size_t avail = stream->available();
     if (avail) {
@@ -232,7 +272,15 @@ bool flashFromHttpsUrl(const String& url, String& errOut) {
         http.end();
         return false;
       }
+      written += (size_t)rd;
       if (remaining > 0) remaining -= rd;
+      if (contentLen > 0) {
+        int pct = (int)((written * 90UL) / (size_t)contentLen);
+        if (pct > 90) pct = 90;
+        otaPercent = pct;
+      } else if (written > 0) {
+        otaPercent = 45;
+      }
     } else {
       delay(1);
     }
@@ -240,49 +288,77 @@ bool flashFromHttpsUrl(const String& url, String& errOut) {
   }
 
   http.end();
+  strncpy(otaPhaseBuf, "Updating system", sizeof(otaPhaseBuf) - 1);
+  otaPercent = 95;
   if (!Update.end(true)) {
     errOut = "Update.end failed";
     Update.printError(Serial);
     return false;
   }
+  otaPercent = 100;
   return true;
 }
 
-// applyIfNewer=true downloads+flashes when remote tag != FW_VERSION
+void otaWorkerTask(void* /*param*/) {
+  String err;
+  Serial.println(String("GitHub OTA: downloading ") + ghPendingBinUrl);
+  if (!flashFromHttpsUrl(ghPendingBinUrl, err)) {
+    ghLastMsg = String("Flash failed: ") + err;
+    Serial.println(ghLastMsg);
+    strncpy(otaPhaseBuf, "Failed", sizeof(otaPhaseBuf) - 1);
+    otaPercent = -1;
+    otaBusy = false;
+    otaTaskActive = false;
+    vTaskDelete(NULL);
+    return;
+  }
+  ghLastMsg = String("Updated to version ") + ghRemoteVersion + " — rebooting";
+  Serial.println(ghLastMsg);
+  delay(600);
+  ESP.restart();
+}
+
+bool startGithubOtaApply() {
+  if (otaTaskActive || ghPendingBinUrl.isEmpty()) return false;
+  otaBusy = true;
+  otaTaskActive = true;
+  otaPercent = 0;
+  strncpy(otaPhaseBuf, "Starting", sizeof(otaPhaseBuf) - 1);
+  allLedsOff();
+  BaseType_t ok = xTaskCreatePinnedToCore(otaWorkerTask, "ghota", 12288, NULL, 1, NULL, 1);
+  if (ok != pdPASS) {
+    ghLastMsg = "Could not start update task";
+    otaBusy = false;
+    otaTaskActive = false;
+    otaPercent = -1;
+    strncpy(otaPhaseBuf, "Failed", sizeof(otaPhaseBuf) - 1);
+    return false;
+  }
+  return true;
+}
+
+// applyIfNewer=true starts background download+flash when remote tag != FW_VERSION
 bool checkGithubOta(bool applyIfNewer) {
-  String tag, binUrl, err;
-  if (!fetchGithubLatest(tag, binUrl, err)) {
+  String tag, binUrl, notes, err;
+  if (!fetchGithubLatest(tag, binUrl, notes, err)) {
     ghLastMsg = err;
     Serial.println(String("GitHub OTA: ") + err);
     return false;
   }
 
   ghRemoteVersion = tag;
+  ghReleaseNotes = notes;
+  ghPendingBinUrl = binUrl;
   if (tag == String(FW_VERSION)) {
-    ghLastMsg = String("Up to date (") + FW_VERSION + ")";
+    ghLastMsg = String("Up to date (version ") + FW_VERSION + ")";
     Serial.println("GitHub OTA: already on " + tag);
     return true;
   }
 
-  ghLastMsg = String("Update available: ") + tag + " (local " + FW_VERSION + ")";
+  ghLastMsg = String("Update to version ") + tag;
   Serial.println(ghLastMsg);
   if (!applyIfNewer) return true;
-
-  otaBusy = true;
-  allLedsOff();
-  Serial.println("GitHub OTA: downloading " + binUrl);
-  if (!flashFromHttpsUrl(binUrl, err)) {
-    ghLastMsg = String("Flash failed: ") + err;
-    Serial.println(ghLastMsg);
-    otaBusy = false;
-    return false;
-  }
-
-  ghLastMsg = String("Updated to ") + tag + " — rebooting";
-  Serial.println(ghLastMsg);
-  delay(400);
-  ESP.restart();
-  return true;
+  return startGithubOtaApply();
 }
 
 // Lighting prefs only — never writes Wi‑Fi keys (OTA-safe for each user's network)
@@ -472,15 +548,22 @@ String configJson() {
 String jsonEscape(String in) {
   in.replace("\\", "\\\\");
   in.replace("\"", "'");
-  in.replace("\n", " ");
+  in.replace("\r", "");
+  in.replace("\n", "\\n");
   return in;
 }
 
 String ghStatusJson() {
+  bool newer = ghRemoteVersion.length() > 0 && ghRemoteVersion != String(FW_VERSION);
   String s = "{";
   s += "\"fw\":\"" + jsonEscape(String(FW_VERSION)) + "\",";
   s += "\"remote\":\"" + jsonEscape(ghRemoteVersion) + "\",";
   s += "\"msg\":\"" + jsonEscape(ghLastMsg) + "\",";
+  s += "\"notes\":\"" + jsonEscape(ghReleaseNotes) + "\",";
+  s += "\"newer\":" + String(newer ? 1 : 0) + ",";
+  s += "\"busy\":" + String((otaBusy || otaTaskActive) ? 1 : 0) + ",";
+  s += "\"pct\":" + String((int)otaPercent) + ",";
+  s += "\"phase\":\"" + jsonEscape(String(otaPhaseBuf)) + "\",";
   s += "\"auto\":" + String(cfgGhAuto) + ",";
   s += "\"ok\":" + String(githubConfigured() ? 1 : 0) + ",";
   s += "\"owner\":\"" + jsonEscape(String(GH_OWNER)) + "\",";
@@ -726,9 +809,14 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   input[type=range] { width:150px; accent-color:var(--accent); cursor:pointer; height:12px; }
   input[type=range]:disabled { opacity:0.38; cursor:not-allowed; }
   .val { width:46px; text-align:right; font-variant-numeric:tabular-nums; font-size:0.74rem; color:var(--muted); }
-  .footer { flex-shrink:0; display:flex; justify-content:flex-end; padding-top:2px; }
-  .footer a { color:var(--muted); font-size:0.68rem; text-decoration:none; border-bottom:1px solid transparent; transition:0.15s; }
+  .footer { flex-shrink:0; display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:flex-end; gap:8px; padding-top:4px; }
+  .footer a { color:var(--muted); font-size:0.68rem; text-decoration:none; border-bottom:1px solid transparent; transition:0.15s; align-self:center; }
   .footer a:hover { color:#58a6ff; border-bottom-color:#58a6ff; }
+  .fw-bar { height:8px; background:#21262d; border:1px solid var(--border); border-radius:6px; overflow:hidden; margin:6px 0; max-width:420px; }
+  .fw-fill { height:100%; width:0%; background:var(--accent); transition:width 0.2s ease; }
+  .fw-notes { margin:6px 0 8px; padding:8px 10px; max-height:90px; overflow:auto; background:#0d1117; border:1px solid var(--border); border-radius:7px; color:var(--muted); font-size:0.68rem; white-space:pre-wrap; line-height:1.35; max-width:420px; }
+  .fw-spin { display:inline-block; width:11px; height:11px; border:2px solid rgba(139,148,158,0.35); border-top-color:var(--accent); border-radius:50%; animation:fwspin .7s linear infinite; vertical-align:-2px; margin-right:6px; }
+  @keyframes fwspin { to { transform:rotate(360deg); } }
   @media (max-width: 860px) {
     html, body { height:auto; overflow:auto; }
     .shell { max-height:none; }
@@ -962,8 +1050,17 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
     </div>
   </div>
   <div class="footer">
-    <span style="color:var(--muted);font-size:0.68rem;margin-right:auto;">FW <span id="fwVer">…</span> · <span id="fwUpdMsg"></span></span>
-    <button type="button" id="btnFwCheck" style="flex:0 0 auto;padding:4px 10px;font-size:0.68rem;margin-right:10px;">Check for updates</button>
+    <div style="margin-right:auto;flex:1;min-width:220px;">
+      <div style="color:var(--muted);font-size:0.68rem;">Version <strong id="fwVer" style="color:var(--text);">…</strong> <span id="fwUpdMsg"></span></div>
+      <div id="fwUpdPanel" style="display:none;">
+        <div id="fwUpdTitle" style="font-size:0.78rem;color:var(--text);margin-top:6px;font-weight:600;"></div>
+        <div class="fw-notes" id="fwNotes" style="display:none;"></div>
+        <div class="fw-bar" id="fwBarWrap" style="display:none;"><div class="fw-fill" id="fwBar"></div></div>
+        <div id="fwProgRow" style="display:none;font-size:0.7rem;color:var(--muted);margin:4px 0 8px;"><span class="fw-spin" id="fwSpin"></span><span id="fwProgText"></span></div>
+        <button type="button" id="btnFwApply" style="flex:0 0 auto;padding:5px 12px;font-size:0.72rem;">Update</button>
+      </div>
+    </div>
+    <button type="button" id="btnFwCheck" style="flex:0 0 auto;padding:4px 10px;font-size:0.68rem;align-self:center;">Check for updates</button>
     <a href="/update">Firmware Update (OTA)</a>
   </div>
 </div>
@@ -1246,18 +1343,97 @@ fetch('/config', { cache: 'no-store' }).then(r=>r.json()).then(c=>{
 
 (function(){
   const btn = document.getElementById('btnFwCheck');
+  const btnApply = document.getElementById('btnFwApply');
   const msg = document.getElementById('fwUpdMsg');
+  const panel = document.getElementById('fwUpdPanel');
+  const title = document.getElementById('fwUpdTitle');
+  const notes = document.getElementById('fwNotes');
+  const barWrap = document.getElementById('fwBarWrap');
+  const bar = document.getElementById('fwBar');
+  const progRow = document.getElementById('fwProgRow');
+  const progText = document.getElementById('fwProgText');
   if (!btn || !msg) return;
+  let pollTimer = null;
+
+  function showNotes(text){
+    const t = (text || '').replace(/\\n/g, '\n').trim();
+    if (!t) { notes.style.display = 'none'; notes.textContent = ''; return; }
+    notes.style.display = 'block';
+    notes.textContent = t;
+  }
+
+  function paintUpdate(d){
+    if (d.fw) document.getElementById('fwVer').textContent = d.fw;
+    msg.textContent = d.busy ? '' : (d.newer ? '' : (d.msg || ''));
+    msg.style.color = (d.msg||'').indexOf('Up to date')>=0 ? 'var(--green)' : ((d.msg||'').toLowerCase().indexOf('fail')>=0 ? 'var(--red)' : 'var(--muted)');
+    if (d.busy || d.newer) {
+      panel.style.display = 'block';
+      title.textContent = d.busy
+        ? ('Updating to version ' + (d.remote || '…'))
+        : ('Update to version ' + (d.remote || '…'));
+      showNotes(d.notes);
+      btnApply.style.display = d.busy ? 'none' : 'inline-flex';
+      btnApply.textContent = 'Update to version ' + (d.remote || '');
+    } else {
+      panel.style.display = 'none';
+    }
+    if (d.busy && d.pct >= 0) {
+      barWrap.style.display = 'block';
+      progRow.style.display = 'block';
+      bar.style.width = Math.max(0, Math.min(100, d.pct)) + '%';
+      const phase = d.phase || 'Updating';
+      progText.textContent = phase + ' — ' + d.pct + '%';
+    } else if (!d.busy) {
+      barWrap.style.display = 'none';
+      progRow.style.display = 'none';
+    }
+  }
+
+  function stopPoll(){ if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
+
+  function startPoll(){
+    stopPoll();
+    pollTimer = setInterval(()=>{
+      fetch('/ghota/progress', {cache:'no-store'}).then(r=>r.json()).then(d=>{
+        paintUpdate(d);
+        if (!d.busy) {
+          stopPoll();
+          btn.disabled = false;
+          if ((d.msg||'').indexOf('rebooting')>=0 || (d.phase||'') === 'Updating system') {
+            progText.textContent = 'Rebooting into new firmware…';
+            setTimeout(()=>location.reload(), 6000);
+          }
+        }
+      }).catch(()=>{});
+    }, 400);
+  }
+
   btn.onclick = ()=>{
     btn.disabled = true;
     msg.textContent = 'Checking…';
     fetch('/ghota/check?apply=0', {cache:'no-store'}).then(r=>r.json()).then(d=>{
-      msg.textContent = d.msg || 'Done';
-      msg.style.color = (d.msg||'').indexOf('Up to date')>=0 ? 'var(--green)' : ((d.msg||'').indexOf('fail')>=0 || (d.msg||'').indexOf('Set GH_')>=0 ? 'var(--red)' : 'var(--muted)');
+      paintUpdate(d);
     }).catch(()=>{
       msg.textContent = 'Check failed';
       msg.style.color = 'var(--red)';
     }).finally(()=>{ btn.disabled = false; });
+  };
+
+  if (btnApply) btnApply.onclick = ()=>{
+    btn.disabled = true;
+    btnApply.disabled = true;
+    barWrap.style.display = 'block';
+    progRow.style.display = 'block';
+    bar.style.width = '0%';
+    progText.textContent = 'Starting — 0%';
+    fetch('/ghota/check?apply=1', {cache:'no-store'}).then(r=>r.json()).then(d=>{
+      paintUpdate(d);
+      startPoll();
+    }).catch(()=>{
+      progText.textContent = 'Update request failed';
+      btn.disabled = false;
+      btnApply.disabled = false;
+    });
   };
 })();
 
@@ -1312,6 +1488,9 @@ const char UPDATE_HTML[] PROGMEM = R"rawliteral(
   @keyframes spin { to { transform:rotate(360deg); } }
   .toggle { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; font-size:0.82rem; }
   .hint { font-size:0.72rem; color:var(--muted); margin-top:12px; line-height:1.4; }
+  #ghNotes { display:none; margin:0 0 12px; padding:10px 12px; max-height:140px; overflow:auto; background:#0d1117; border:1px solid var(--border); border-radius:8px; color:var(--muted); font-size:0.75rem; white-space:pre-wrap; line-height:1.4; }
+  #ghProgWrap { display:none; margin-bottom:12px; }
+  #ghProgLabel { font-size:0.78rem; color:var(--muted); margin-bottom:6px; display:flex; align-items:center; gap:8px; }
   .field { margin-bottom:10px; }
   .field label { display:block; font-size:0.75rem; color:var(--muted); margin-bottom:4px; }
   .field input { width:100%; background:#0d1117; border:1px solid var(--border); border-radius:7px; color:var(--text); padding:8px 10px; font-size:0.85rem; }
@@ -1348,11 +1527,16 @@ const char UPDATE_HTML[] PROGMEM = R"rawliteral(
         <button type="button" id="btnAuto" class="secondary" style="flex:0 0 auto;padding:6px 10px;font-size:0.75rem;">Auto: …</button>
       </div>
       <div id="ghMsg">Loading…</div>
+      <div id="ghNotes"></div>
+      <div id="ghProgWrap">
+        <div id="ghProgLabel"><span class="spin" id="ghProgSpin"></span><span id="ghProgText">Preparing…</span></div>
+        <div class="bar"><div class="fill" id="ghFill"></div></div>
+      </div>
       <div class="row">
         <button type="button" id="btnCheck" class="secondary"><span id="chkSpin" class="spin" style="display:none;width:12px;height:12px;border-width:2px;"></span><span id="chkLbl">Check for updates</span></button>
-        <button type="button" id="btnApply">Download &amp; install</button>
+        <button type="button" id="btnApply">Update to latest</button>
       </div>
-      <p class="hint">Use <strong>Check for updates</strong> anytime to refresh against GitHub. <strong>Download &amp; install</strong> flashes if a newer Release exists. Actions publishes a <code>.bin</code> on each firmware push.</p>
+      <p class="hint">Versions use <strong>1.2.x</strong>. Check shows release notes when an update exists; install downloads with a live progress bar, then updates the system.</p>
     </div>
     <div class="card">
       <h2>Manual .bin upload</h2>
@@ -1379,7 +1563,19 @@ const btnCheck = document.getElementById('btnCheck');
 const btnApply = document.getElementById('btnApply');
 const chkSpin = document.getElementById('chkSpin');
 const chkLbl = document.getElementById('chkLbl');
+const ghNotes = document.getElementById('ghNotes');
+const ghProgWrap = document.getElementById('ghProgWrap');
+const ghProgText = document.getElementById('ghProgText');
+const ghFill = document.getElementById('ghFill');
 let autoOn = 1;
+let pollTimer = null;
+
+function showNotes(text){
+  const t = (text || '').replace(/\\n/g, '\n').trim();
+  if (!t) { ghNotes.style.display = 'none'; ghNotes.textContent = ''; return; }
+  ghNotes.style.display = 'block';
+  ghNotes.textContent = t;
+}
 
 function paintGh(d){
   document.getElementById('fwLocal').textContent = d.fw || '—';
@@ -1388,17 +1584,48 @@ function paintGh(d){
   autoOn = d.auto ? 1 : 0;
   btnAuto.textContent = autoOn ? 'Auto: ON' : 'Auto: OFF';
   btnAuto.className = autoOn ? '' : 'secondary';
-  ghMsg.className = (!d.ok || (d.msg||'').indexOf('fail')>=0 || (d.msg||'').indexOf('Set GH_')>=0) ? 'err' : ((d.msg||'').indexOf('Up to date')>=0 || (d.msg||'').indexOf('Update available')>=0 ? 'ok' : '');
-  ghMsg.textContent = d.msg || '';
-  btnCheck.disabled = !d.ok;
-  btnApply.disabled = !d.ok;
+  const fail = !d.ok || (d.msg||'').toLowerCase().indexOf('fail')>=0 || (d.msg||'').indexOf('Set GH_')>=0;
+  ghMsg.className = fail ? 'err' : ((d.msg||'').indexOf('Up to date')>=0 || (d.msg||'').indexOf('Update to version')>=0 || d.busy ? 'ok' : '');
+  ghMsg.textContent = d.busy ? ('Updating to version ' + (d.remote||'') + '…') : (d.msg || '');
+  showNotes(d.notes);
+  if (d.busy && d.pct >= 0) {
+    ghProgWrap.style.display = 'block';
+    ghFill.style.width = Math.max(0, Math.min(100, d.pct)) + '%';
+    ghProgText.textContent = (d.phase || 'Updating') + ' — ' + d.pct + '%';
+  } else if (!d.busy) {
+    ghProgWrap.style.display = 'none';
+  }
+  btnCheck.disabled = !d.ok || !!d.busy;
+  btnApply.disabled = !d.ok || !!d.busy || !d.newer;
+  btnApply.textContent = d.newer ? ('Update to version ' + d.remote) : 'Update to latest';
 }
 
 function setChecking(on){
   btnCheck.disabled = on;
-  btnApply.disabled = on;
+  if (!on && btnApply) { /* paintGh sets apply */ }
+  if (on) btnApply.disabled = true;
   if (chkSpin) chkSpin.style.display = on ? 'inline-block' : 'none';
   if (chkLbl) chkLbl.textContent = on ? 'Checking…' : 'Check for updates';
+}
+
+function stopPoll(){ if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
+
+function startPoll(){
+  stopPoll();
+  pollTimer = setInterval(()=>{
+    fetch('/ghota/progress', {cache:'no-store'}).then(r=>r.json()).then(d=>{
+      paintGh(d);
+      if (!d.busy) {
+        stopPoll();
+        setChecking(false);
+        if ((d.msg||'').indexOf('rebooting')>=0) {
+          ghMsg.className = 'ok';
+          ghMsg.textContent = 'Rebooting into new firmware…';
+          setTimeout(()=>location.href='/', 6000);
+        }
+      }
+    }).catch(()=>{});
+  }, 400);
 }
 
 function refreshGh(){
@@ -1419,15 +1646,14 @@ btnCheck.onclick = ()=>{
 };
 btnApply.onclick = ()=>{
   setChecking(true);
-  ghMsg.className=''; ghMsg.textContent='Downloading & installing if newer… LEDs will shut off. Page may disconnect during reboot.';
+  ghProgWrap.style.display = 'block';
+  ghFill.style.width = '0%';
+  ghProgText.textContent = 'Starting — 0%';
+  ghMsg.className=''; ghMsg.textContent='Starting update… LEDs turn off during flash.';
   fetch('/ghota/check?apply=1', {cache:'no-store'}).then(r=>r.json()).then(d=>{
     paintGh(d);
-    if ((d.msg||'').indexOf('rebooting')>=0) {
-      ghMsg.className='ok';
-      setTimeout(()=>location.href='/', 8000);
-    } else {
-      setChecking(false);
-    }
+    if (d.busy) startPoll();
+    else setChecking(false);
   }).catch(()=>{
     ghMsg.className='ok';
     ghMsg.textContent='Device likely rebooting into new firmware…';
@@ -1877,45 +2103,19 @@ void handleGhCheck() {
   bool apply = server.hasArg("apply") && server.arg("apply").toInt() != 0;
   lastGhCheckMs = millis();
   ghFirstCheckDone = true;
-  // Respond first when not applying, or when already up to date / error.
-  // When apply triggers reboot, checkGithubOta() restarts before returning.
-  if (!apply) {
-    checkGithubOta(false);
+  if (otaTaskActive) {
     server.sendHeader("Cache-Control", "no-store");
     server.send(200, "application/json", ghStatusJson());
     return;
   }
-
-  String tag, binUrl, err;
-  if (!fetchGithubLatest(tag, binUrl, err)) {
-    ghLastMsg = err;
-    server.sendHeader("Cache-Control", "no-store");
-    server.send(200, "application/json", ghStatusJson());
-    return;
-  }
-  ghRemoteVersion = tag;
-  if (tag == String(FW_VERSION)) {
-    ghLastMsg = String("Up to date (") + FW_VERSION + ")";
-    server.sendHeader("Cache-Control", "no-store");
-    server.send(200, "application/json", ghStatusJson());
-    return;
-  }
-
-  ghLastMsg = String("Updating to ") + tag + " — rebooting";
+  checkGithubOta(apply);
   server.sendHeader("Cache-Control", "no-store");
-  server.sendHeader("Connection", "close");
   server.send(200, "application/json", ghStatusJson());
-  delay(300);
+}
 
-  otaBusy = true;
-  allLedsOff();
-  if (!flashFromHttpsUrl(binUrl, err)) {
-    ghLastMsg = String("Flash failed: ") + err;
-    otaBusy = false;
-    return;
-  }
-  delay(300);
-  ESP.restart();
+void handleGhProgress() {
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json", ghStatusJson());
 }
 
 void handleConfig() {
@@ -2023,6 +2223,7 @@ void setup() {
   server.on("/ghota/status", handleGhStatus);
   server.on("/ghota/auto", handleGhAuto);
   server.on("/ghota/check", handleGhCheck);
+  server.on("/ghota/progress", handleGhProgress);
   server.on("/wifi/status", handleWifiStatus);
   server.on("/wifi/scan", handleWifiScan);
   server.on("/wifi/connect", HTTP_POST, handleWifiConnect);

@@ -1,6 +1,6 @@
 # AircraftLights — MSFS 2024
 
-ESP32-S3 exterior aircraft lighting for Microsoft Flight Simulator 2024: live SimConnect → UDP sync, on-device web dashboard, and first-boot Wi‑Fi setup.
+**Version 1.2.x** — ESP32-S3 exterior aircraft lighting for Microsoft Flight Simulator 2024: live SimConnect → UDP sync, on-device web dashboard, and first-boot Wi‑Fi setup.
 
 Wall-projected **nav / strobe / beacon** LEDs behind your monitor, driven from USB power through a ULN2803A (CJMCU-2803).
 

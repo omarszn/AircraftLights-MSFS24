@@ -29,9 +29,9 @@ jobs:
 
       - name: Compile firmware
         run: |
-          VER="build-${{ github.run_number }}"
+          # Semantic versioning: 1.2.<run_number> (device baseline is 1.2.0)
+          VER="1.2.${{ github.run_number }}"
           echo "FW_VERSION=$VER" >> "$GITHUB_ENV"
-          # Arduino requires folder name == sketch .ino name (repo root is AircraftLights-MSFS24)
           mkdir -p sketch/AircraftLights build
           cp AircraftLights.ino sketch/AircraftLights/
           arduino-cli compile \
@@ -39,7 +39,6 @@ jobs:
             --build-property "compiler.cpp.extra_flags=-DFW_VERSION=\"${VER}\"" \
             --output-dir build \
             sketch/AircraftLights
-          # Normalize artifact name for the release + device GH_BIN_NAME
           test -f build/AircraftLights.ino.bin
           ls -la build
 
@@ -47,10 +46,14 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.FW_VERSION }}
-          name: Firmware ${{ env.FW_VERSION }}
+          name: AircraftLights ${{ env.FW_VERSION }}
           body: |
-            Automatic OTA build from commit `${{ github.sha }}`.
-            ESP32 boards with GitHub auto-update enabled will install this release when it becomes `/releases/latest`.
+            ## What's new in ${{ env.FW_VERSION }}
+            - Firmware build from commit `${{ github.sha }}`
+            - ESP32-S3 OTA package (`AircraftLights.ino.bin`)
+            - Install from the device dashboard (**Check for updates**) or `/update`
+
+            Baseline USB builds ship as **1.2.0**; each GitHub Actions run publishes the next **1.2.x** release.
           files: |
             build/AircraftLights.ino.bin
           fail_on_unmatched_files: true
