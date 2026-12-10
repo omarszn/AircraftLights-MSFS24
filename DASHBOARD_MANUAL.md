@@ -150,9 +150,9 @@ This only affects the web preview timing - not the hardware flash schedule itsel
 |---------|----------------|
 | **Local only** | **ON (default)** = air-gapped. The board never contacts GitHub for updates. **OFF** = online checks/installs are allowed. |
 | **Auto-check** | When Local only is OFF, periodically checks GitHub Releases (~every 6 hours after boot). |
-| **Auto-update** | When Auto-check is ON, downloads and installs a newer release automatically. Leave **OFF** unless you want unattended upgrades. |
-| **Check for updates** | Manual GitHub check (requires Local only OFF). |
-| **Update to latest / Install** | Manual download + flash of the newer release. |
+| **Auto-update** | When Auto-check is ON, downloads and installs a newer release automatically (on enable, on Check, and on the periodic check). The Install button stays gray and the progress bar runs. Leave **OFF** unless you want unattended upgrades. |
+| **Check for updates** | Manual GitHub check (requires Local only OFF). If Auto-update is ON, a newer release is installed immediately. |
+| **Update to latest / Install** | Manual download + flash when Auto-update is OFF. Disabled while Auto-update is ON or an install is in progress. |
 
 ### Manual `.bin` upload
 

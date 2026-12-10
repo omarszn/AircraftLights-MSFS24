@@ -354,13 +354,15 @@ bool startGithubOtaApply() {
   return true;
 }
 
-// applyIfNewer=true starts background download+flash when remote tag != FW_VERSION
+// applyIfNewer=true starts background download+flash when remote tag != FW_VERSION.
+// When Auto-update is ON, install is always started for a newer release.
 bool checkGithubOta(bool applyIfNewer) {
   if (cfgGhLocal) {
     ghLastMsg = "Local only - online updates disabled";
     Serial.println("GitHub OTA: blocked (local-only / air-gapped)");
     return false;
   }
+  if (cfgGhAutoUpdate) applyIfNewer = true;
   String tag, binUrl, notes, err;
   if (!fetchGithubLatest(tag, binUrl, notes, err)) {
     ghLastMsg = err;
@@ -380,6 +382,7 @@ bool checkGithubOta(bool applyIfNewer) {
   ghLastMsg = String("Update to version ") + tag;
   Serial.println(ghLastMsg);
   if (!applyIfNewer) return true;
+  ghLastMsg = String("Auto-installing version ") + tag;
   return startGithubOtaApply();
 }
 
@@ -1445,6 +1448,7 @@ function setLinkOnline(on){
   if (fv && c.fw) fv.textContent = c.fw;
   if (typeof c.lag === 'number') previewLagMs = Math.max(0, Math.min(1000, c.lag|0));
   window.__ghLocal = c.ghlocal ? 1 : 0;
+  window.__ghAutoUpdate = c.ghupd ? 1 : 0;
   const fwMsg = document.getElementById('fwUpdMsg');
   const fwChk = document.getElementById('btnFwCheck');
   if (fwMsg && c.ghlocal) {
@@ -1502,25 +1506,29 @@ function setLinkOnline(on){
 
   function paintUpdate(d){
     if (d.fw) document.getElementById('fwVer').textContent = d.fw;
+    window.__ghLocal = d.local ? 1 : 0;
+    window.__ghAutoUpdate = d.autoupdate ? 1 : 0;
     msg.textContent = d.busy ? '' : (d.newer ? '' : (d.msg || ''));
     msg.style.color = (d.msg||'').indexOf('Up to date')>=0 ? 'var(--green)' : ((d.msg||'').toLowerCase().indexOf('fail')>=0 ? 'var(--red)' : 'var(--muted)');
     if (d.busy || d.newer) {
       panel.classList.add('show');
       title.textContent = d.busy
         ? ('Updating to version ' + (d.remote || '…'))
-        : ('Update to version ' + (d.remote || '…'));
+        : (d.autoupdate ? ('Auto-installing ' + (d.remote || '…')) : ('Update to version ' + (d.remote || '…')));
       showNotes(d.notes, d.remote);
-      btnApply.style.display = d.busy ? 'none' : 'block';
+      // Hide manual Install while busy or while Auto-update owns the install
+      btnApply.style.display = (d.busy || d.autoupdate) ? 'none' : 'block';
       btnApply.textContent = 'Install ' + (d.remote || '');
     } else {
       panel.classList.remove('show');
     }
-    if (d.busy && d.pct >= 0) {
+    if (d.busy) {
       barWrap.style.display = 'block';
       progRow.style.display = 'block';
-      bar.style.width = Math.max(0, Math.min(100, d.pct)) + '%';
+      const pct = (d.pct >= 0) ? d.pct : 0;
+      bar.style.width = Math.max(0, Math.min(100, pct)) + '%';
       const phase = d.phase || 'Updating';
-      let line = phase + ' - ' + d.pct + '%';
+      let line = phase + ' - ' + pct + '%';
       if (d.bps > 0 && /download/i.test(phase)) {
         const bps = Number(d.bps);
         const spd = bps >= 1048576 ? (bps/1048576).toFixed(1) + ' MB/s'
@@ -1529,6 +1537,7 @@ function setLinkOnline(on){
         line += ' · ' + spd;
       }
       progText.textContent = line;
+      if (!pollTimer) startPoll();
     } else if (!d.busy) {
       barWrap.style.display = 'none';
       progRow.style.display = 'none';
@@ -1561,19 +1570,31 @@ function setLinkOnline(on){
       return;
     }
     btn.disabled = true;
-    msg.textContent = 'Checking…';
-    fetch('/ghota/check?apply=0', {cache:'no-store'}).then(r=>r.json()).then(d=>{
+    const willApply = !!window.__ghAutoUpdate;
+    msg.textContent = willApply ? 'Checking / auto-installing…' : 'Checking…';
+    fetch('/ghota/check?apply=' + (willApply ? 1 : 0), {cache:'no-store'}).then(r=>r.json()).then(d=>{
       window.__ghLocal = d.local ? 1 : 0;
+      window.__ghAutoUpdate = d.autoupdate ? 1 : 0;
       paintUpdate(d);
       if (d.local) {
         msg.textContent = 'Local only - enable online updates in Settings';
         msg.style.color = 'var(--muted)';
       }
+      if (d.busy) startPoll();
     }).catch(()=>{
       msg.textContent = 'Check failed';
       msg.style.color = 'var(--red)';
     }).finally(()=>{ btn.disabled = false; });
   };
+
+  // Catch auto-install started from Settings / boot timer
+  setInterval(()=>{
+    if (pollTimer || window.__ghLocal) return;
+    fetch('/ghota/status', {cache:'no-store'}).then(r=>r.json()).then(d=>{
+      if (d.busy || (d.autoupdate && d.newer)) paintUpdate(d);
+      if (d.busy) startPoll();
+    }).catch(()=>{});
+  }, 2500);
 
   if (btnApply) btnApply.onclick = ()=>{
     if (window.__ghLocal) {
@@ -1724,7 +1745,7 @@ const char UPDATE_HTML[] PROGMEM = R"rawliteral(
         <button type="button" id="btnAutoCheck" class="secondary" style="flex:0 0 auto;padding:6px 10px;font-size:0.75rem;">…</button>
       </div>
       <div class="toggle">
-        <span>Auto-install when a newer release is found</span>
+        <span>Auto-install when a newer release is found (shows progress; no manual Install click)</span>
         <button type="button" id="btnAutoUpdate" class="secondary" style="flex:0 0 auto;padding:6px 10px;font-size:0.75rem;">…</button>
       </div>
       <div id="ghMsg">Loading…</div>
@@ -1831,14 +1852,15 @@ function paintGh(d){
   btnAutoUpdate.disabled = !!localOn || !autoCheckOn || !!d.busy;
   const localMsg = !!(d.msg||'').match(/local only/i);
   const fail = !localMsg && (!d.ok || (d.msg||'').toLowerCase().indexOf('fail')>=0 || (d.msg||'').indexOf('Set GH_')>=0);
-  ghMsg.className = localMsg ? '' : (fail ? 'err' : ((d.msg||'').indexOf('Up to date')>=0 || (d.msg||'').indexOf('Update to version')>=0 || d.busy ? 'ok' : ''));
+  ghMsg.className = localMsg ? '' : (fail ? 'err' : ((d.msg||'').indexOf('Up to date')>=0 || (d.msg||'').indexOf('Update to version')>=0 || (d.msg||'').indexOf('Auto-install')>=0 || d.busy ? 'ok' : ''));
   ghMsg.textContent = d.busy ? ('Updating to version ' + (d.remote||'') + '…') : (d.msg || '');
   if (!d.local && (d.newer || d.busy)) showNotes(d.notes, d.remote); else { ghNotes.style.display = 'none'; }
-  if (d.busy && d.pct >= 0) {
+  if (d.busy) {
     ghProgWrap.style.display = 'block';
-    ghFill.style.width = Math.max(0, Math.min(100, d.pct)) + '%';
+    const pct = (d.pct >= 0) ? d.pct : 0;
+    ghFill.style.width = Math.max(0, Math.min(100, pct)) + '%';
     const phase = d.phase || 'Updating';
-    let line = phase + ' - ' + d.pct + '%';
+    let line = phase + ' - ' + pct + '%';
     if (d.bps > 0 && /download/i.test(phase)) {
       const bps = Number(d.bps);
       const spd = bps >= 1048576 ? (bps/1048576).toFixed(1) + ' MB/s'
@@ -1847,12 +1869,17 @@ function paintGh(d){
       line += ' · ' + spd;
     }
     ghProgText.textContent = line;
+    if (!pollTimer) startPoll();
   } else if (!d.busy) {
     ghProgWrap.style.display = 'none';
   }
   btnCheck.disabled = !!d.local || !d.ok || !!d.busy;
-  btnApply.disabled = !!d.local || !d.ok || !!d.busy || !d.newer;
-  btnApply.textContent = d.newer ? ('Update to version ' + d.remote) : 'Update to latest';
+  // Manual Update stays gray while busy, or while Auto-update will install for you
+  const autoPending = !!autoUpdateOn && !!d.newer && !d.busy;
+  btnApply.disabled = !!d.local || !d.ok || !!d.busy || !d.newer || !!autoUpdateOn;
+  if (d.busy) btnApply.textContent = 'Installing…';
+  else if (autoPending) btnApply.textContent = 'Auto-installing ' + (d.remote || '') + '…';
+  else btnApply.textContent = d.newer ? ('Update to version ' + d.remote) : 'Update to latest';
 }
 
 function setChecking(on){
@@ -1884,10 +1911,22 @@ function startPoll(){
 }
 
 function refreshGh(){
-  return fetch('/ghota/status', {cache:'no-store'}).then(r=>r.json()).then(paintGh).catch(()=>{
+  return fetch('/ghota/status', {cache:'no-store'}).then(r=>r.json()).then(d=>{
+    paintGh(d);
+    if (d.busy) startPoll();
+  }).catch(()=>{
     ghMsg.className='err'; ghMsg.textContent='Could not load GitHub OTA status';
   });
 }
+
+// Catch background auto-installs started by the board (boot / 6h timer)
+setInterval(()=>{
+  if (pollTimer || localOn) return;
+  fetch('/ghota/status', {cache:'no-store'}).then(r=>r.json()).then(d=>{
+    if (d.busy || d.autoupdate || d.autocheck) paintGh(d);
+    if (d.busy) startPoll();
+  }).catch(()=>{});
+}, 2500);
 
 btnLocal.onclick = ()=>{
   // Turning Local only ON forces auto options off on the device
@@ -1903,7 +1942,16 @@ btnAutoCheck.onclick = ()=>{
 };
 btnAutoUpdate.onclick = ()=>{
   if (localOn || !autoCheckOn) return;
-  setGhPrefs({ update: autoUpdateOn ? 0 : 1 }).catch(()=>{
+  const turningOn = !autoUpdateOn;
+  if (turningOn) {
+    ghMsg.className=''; ghMsg.textContent='Auto-update ON - checking and installing if newer…';
+    ghProgWrap.style.display = 'block';
+    ghFill.style.width = '0%';
+    ghProgText.textContent = 'Starting - 0%';
+  }
+  setGhPrefs({ update: turningOn ? 1 : 0 }).then(d=>{
+    if (d && d.busy) startPoll();
+  }).catch(()=>{
     ghMsg.className='err'; ghMsg.textContent='Could not save update prefs';
   });
 };
@@ -1913,10 +1961,21 @@ btnCheck.onclick = ()=>{
     return;
   }
   setChecking(true);
-  ghMsg.className=''; ghMsg.textContent='Refreshing from GitHub…';
-  fetch('/ghota/check?apply=0', {cache:'no-store'}).then(r=>r.json()).then(paintGh).catch(()=>{
+  const willApply = !!autoUpdateOn;
+  ghMsg.className=''; ghMsg.textContent = willApply ? 'Checking and auto-installing if newer…' : 'Refreshing from GitHub…';
+  if (willApply) {
+    ghProgWrap.style.display = 'block';
+    ghFill.style.width = '0%';
+    ghProgText.textContent = 'Starting - 0%';
+  }
+  fetch('/ghota/check?apply=' + (willApply ? 1 : 0), {cache:'no-store'}).then(r=>r.json()).then(d=>{
+    paintGh(d);
+    if (d.busy) startPoll();
+    else setChecking(false);
+  }).catch(()=>{
     ghMsg.className='err'; ghMsg.textContent='Check failed';
-  }).finally(()=>setChecking(false));
+    setChecking(false);
+  });
 };
 btnApply.onclick = ()=>{
   if (localOn) {
@@ -2388,6 +2447,7 @@ void handleGhStatus() {
 
 void handleGhPrefs() {
   bool touched = false;
+  bool enableAutoUpdate = false;
   if (server.hasArg("local")) {
     cfgGhLocal = server.arg("local").toInt() ? 1 : 0;
     touched = true;
@@ -2399,6 +2459,7 @@ void handleGhPrefs() {
   if (server.hasArg("update")) {
     cfgGhAutoUpdate = server.arg("update").toInt() ? 1 : 0;
     touched = true;
+    if (cfgGhAutoUpdate) enableAutoUpdate = true;
   }
   if (touched) {
     if (cfgGhLocal) {
@@ -2409,13 +2470,26 @@ void handleGhPrefs() {
       ghPendingBinUrl = "";
       ghLastMsg = "Local only - online updates disabled";
       ghFirstCheckDone = false;
+      enableAutoUpdate = false;
     } else {
-      if (!cfgGhAutoCheck) cfgGhAutoUpdate = 0;
+      if (!cfgGhAutoCheck) {
+        cfgGhAutoUpdate = 0;
+        enableAutoUpdate = false;
+      }
       if (ghLastMsg.indexOf("Local only") >= 0) ghLastMsg = "Not checked yet";
     }
     flashDirty = true;
     lastChangeMs = millis();
   }
+
+  // Turning Auto-update ON: check now and install immediately if newer
+  if (enableAutoUpdate && !cfgGhLocal && !otaTaskActive
+      && githubConfigured() && WiFi.status() == WL_CONNECTED) {
+    lastGhCheckMs = millis();
+    ghFirstCheckDone = true;
+    checkGithubOta(true);
+  }
+
   server.sendHeader("Cache-Control", "no-store");
   server.send(200, "application/json", ghStatusJson());
 }
@@ -2427,7 +2501,8 @@ void handleGhCheck() {
     server.send(200, "application/json", ghStatusJson());
     return;
   }
-  bool apply = server.hasArg("apply") && server.arg("apply").toInt() != 0;
+  // Auto-update forces install on any check (manual or scheduled)
+  bool apply = (server.hasArg("apply") && server.arg("apply").toInt() != 0) || (cfgGhAutoUpdate != 0);
   lastGhCheckMs = millis();
   ghFirstCheckDone = true;
   if (otaTaskActive) {
