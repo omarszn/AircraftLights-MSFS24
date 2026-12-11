@@ -825,7 +825,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>MSFS 2024 Exterior Lights</title>
 <style>
   :root { --bg:#0d1117; --card:#161b22; --border:#30363d; --text:#e6edf3; --muted:#8b949e; --accent:#2f81f7; --green:#30d158; }
@@ -864,14 +864,14 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   .col { display:flex; flex-direction:column; gap:11px; min-height:0; overflow:hidden; }
   .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:10px 14px; display:flex; flex-direction:column; justify-content:flex-start; gap:4px; min-height:0; overflow:auto; flex:0 1 auto; }
   .card.grow { flex:1 1 0; }
-  h2 { font-size:0.78rem; margin:0 0 6px; color:#c9d1d9; letter-spacing:0.04em; text-transform:uppercase; display:flex; justify-content:space-between; align-items:center; flex-shrink:0; }
+  h2 { font-size:0.78rem; margin:0 0 6px; color:#c9d1d9; letter-spacing:0.04em; text-transform:uppercase; display:flex; justify-content:space-between; align-items:center; flex-shrink:0; gap:8px; }
   .stage { position:relative; flex:1; min-height:120px; background:radial-gradient(circle at 50% 48%, #1a2333 0%, #0b0f15 88%); border:1px solid var(--border); border-radius:8px; overflow:hidden; display:flex; align-items:center; justify-content:center; }
   .plane-svg { width:100%; height:100%; max-width:440px; max-height:360px; filter:drop-shadow(0 12px 18px rgba(0,0,0,0.65)); }
   .btn-group { display:grid; grid-template-columns:1fr 1fr; gap:7px; }
   .btn-3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:7px; margin-top:7px; }
   .btn-phase { display:grid; grid-template-columns:repeat(5, 1fr); gap:6px; margin-top:7px; }
   .btn-acft { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin-bottom:6px; }
-  button { background:#21262d; color:var(--text); border:1px solid var(--border); padding:6px 6px; border-radius:7px; cursor:pointer; font-weight:600; font-size:0.74rem; transition:0.15s; }
+  button { background:#21262d; color:var(--text); border:1px solid var(--border); padding:6px 6px; border-radius:7px; cursor:pointer; font-weight:600; font-size:0.74rem; transition:0.15s; touch-action:manipulation; }
   button:hover:not(:disabled) { border-color:#58a6ff; }
   button.active { background:var(--accent); border-color:var(--accent); color:#fff; }
   button.off-btn { background:#3d1214; border-color:#8b2e2e; color:#f85149; margin-top:7px; width:100%; }
@@ -879,11 +879,12 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   button:disabled { opacity:0.38; cursor:not-allowed; }
   .row { display:flex; align-items:center; justify-content:space-between; margin-bottom:5px; gap:8px; }
   .row:last-child { margin-bottom:0; }
+  .row-ctrl { display:flex; align-items:center; gap:8px; flex-shrink:0; min-width:0; }
   label { font-size:0.77rem; font-weight:500; }
   .hint { font-size:0.65rem; color:var(--muted); display:block; }
   input[type=range] { width:150px; accent-color:var(--accent); cursor:pointer; height:12px; }
   input[type=range]:disabled { opacity:0.38; cursor:not-allowed; }
-  .val { width:46px; text-align:right; font-variant-numeric:tabular-nums; font-size:0.74rem; color:var(--muted); }
+  .val { width:46px; text-align:right; font-variant-numeric:tabular-nums; font-size:0.74rem; color:var(--muted); flex-shrink:0; }
   .fw-bar { height:7px; background:#0d1117; border:1px solid var(--border); border-radius:6px; overflow:hidden; margin:8px 0 6px; }
   .fw-fill { height:100%; width:0%; background:var(--accent); transition:width 0.2s ease; }
   .fw-notes { margin:0 0 2px; padding:8px 10px; background:#0d1117; border:1px solid var(--border); border-radius:7px; }
@@ -892,14 +893,46 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   .fw-spin { display:inline-block; width:11px; height:11px; border:2px solid rgba(139,148,158,0.35); border-top-color:var(--accent); border-radius:50%; animation:fwspin .7s linear infinite; vertical-align:-2px; margin-right:6px; }
   #fwProgRow { font-size:0.68rem; color:var(--muted); }
   @keyframes fwspin { to { transform:rotate(360deg); } }
+
+  /* Tablet / phone: scrollable single column, no clipped overlays */
   @media (max-width: 860px) {
-    html, body { height:auto; overflow:auto; }
-    .shell { max-height:none; }
-    .topbar { flex-direction:column; }
-    .sys-panel { width:100%; }
-    .grid { grid-template-columns:1fr; }
-    .btn-phase { grid-template-columns:repeat(3, 1fr); }
+    html, body { height:auto; min-height:100%; overflow-x:hidden; overflow-y:auto; -webkit-overflow-scrolling:touch; }
+    body { align-items:flex-start; justify-content:flex-start; padding:12px 12px calc(20px + env(safe-area-inset-bottom, 0px)); }
+    .shell { max-height:none; height:auto; overflow:visible; gap:12px; }
+    .topbar { flex-direction:column; max-height:none; gap:10px; }
+    .topbar-left .sub { display:none; }
+    h1 { font-size:1.02rem; gap:6px; line-height:1.35; }
+    .badge, .link-badge { font-size:0.65rem; padding:3px 8px; }
+    .sys-panel { width:100%; max-height:none; overflow:visible; }
+    .sys-panel #btnFwCheck, .sys-panel #btnFwApply { min-height:42px; font-size:0.8rem; }
+    .grid { grid-template-columns:1fr; overflow:visible; gap:12px; }
+    .col { overflow:visible; gap:12px; }
+    .card { overflow:visible; flex:none !important; padding:14px; gap:8px; }
+    .card.grow { flex:none !important; }
+    h2 { flex-wrap:wrap; align-items:flex-start; margin-bottom:2px; }
+    h2 .hint { width:100%; margin-top:2px; }
+    .stage { flex:none; width:100%; min-height:0; height:auto; aspect-ratio:1.35 / 1; max-height:320px; }
+    .plane-svg { max-width:100%; max-height:100%; height:100%; width:100%; }
+    .btn-group, .btn-3, .btn-phase, .btn-acft { gap:8px; }
+    .btn-phase { grid-template-columns:repeat(2, 1fr); }
+    .btn-phase button:last-child { grid-column:1 / -1; }
     .btn-acft { grid-template-columns:repeat(2, 1fr); }
+    button { min-height:44px; padding:10px 8px; font-size:0.8rem; }
+    button.off-btn { min-height:48px; margin-top:4px; }
+    .row { flex-direction:column; align-items:stretch; gap:6px; margin-bottom:14px; }
+    .row-ctrl, .row > div:last-child { display:flex !important; align-items:center; width:100%; gap:10px; }
+    input[type=range] { width:100%; flex:1; min-width:0; height:28px; }
+    .val { width:52px; font-size:0.8rem; }
+    label { font-size:0.82rem; }
+    .hint { font-size:0.7rem; line-height:1.35; }
+  }
+
+  @media (max-width: 420px) {
+    body { padding:10px 8px 24px; }
+    .btn-group { grid-template-columns:1fr; }
+    .btn-3 { grid-template-columns:1fr; }
+    h1 { font-size:0.95rem; }
+    .stage { aspect-ratio:1.2 / 1; max-height:280px; }
   }
 </style>
 </head>
@@ -1650,7 +1683,7 @@ const char UPDATE_HTML[] PROGMEM = R"rawliteral(
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>AircraftLights Settings</title>
 <style>
   :root { --bg:#0d1117; --card:#161b22; --border:#30363d; --text:#e6edf3; --muted:#8b949e; --accent:#2f81f7; --green:#30d158; --red:#f85149; }
@@ -1661,7 +1694,7 @@ const char UPDATE_HTML[] PROGMEM = R"rawliteral(
   *::-webkit-scrollbar-thumb:hover { background:#6e7681; }
   *::-webkit-scrollbar-button { display:none !important; width:0 !important; height:0 !important; }
   *::-webkit-scrollbar-corner { background:transparent; }
-  body { margin:0; min-height:100vh; background:var(--bg); color:var(--text); display:flex; align-items:center; justify-content:center; padding:20px; }
+  body { margin:0; min-height:100vh; background:var(--bg); color:var(--text); display:flex; align-items:flex-start; justify-content:center; padding:20px 16px calc(24px + env(safe-area-inset-bottom, 0px)); }
   .wrap { width:100%; max-width:480px; display:flex; flex-direction:column; gap:12px; }
   .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:22px 24px; }
   h1 { font-size:1.15rem; margin:0 0 6px; }
@@ -1699,6 +1732,15 @@ const char UPDATE_HTML[] PROGMEM = R"rawliteral(
   #wifiMsg.ok { color:var(--green); }
   #wifiMsg.err { color:var(--red); }
   #lagSlider { width:100%; accent-color:var(--accent); }
+  @media (max-width: 480px) {
+    body { padding:12px 10px calc(20px + env(safe-area-inset-bottom, 0px)); }
+    .card { padding:16px; }
+    .toggle { flex-direction:column; align-items:stretch; gap:8px; }
+    .toggle button { width:100%; min-height:44px; }
+    .row { flex-direction:column; }
+    button, .btn { min-height:44px; }
+    #lagSlider { height:28px; }
+  }
 </style>
 </head>
 <body>
