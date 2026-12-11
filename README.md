@@ -29,6 +29,7 @@ License: MIT (software provided **AS IS**, without warranty).
 | Path | Role |
 |------|------|
 | `AircraftLights.ino` | ESP32-S3 firmware (PWM lights, captive Wi‑Fi portal, web UI, OTA) |
+| [`msfs_lights_bridge.py`](msfs_lights_bridge.py) | MSFS 2024 SimConnect → UDP bridge (runs on the sim PC) |
 | [`DASHBOARD_MANUAL.md`](DASHBOARD_MANUAL.md) | Dashboard & Settings control reference (every button / slider) |
 | [`docs/dashboard-ui.png`](docs/dashboard-ui.png) | Screenshot of the on-device dashboard |
 | [`MSFS2024_Aircraft_Lighting_Build_Guide.pdf`](MSFS2024_Aircraft_Lighting_Build_Guide.pdf) | Full hardware build guide ([view or download](MSFS2024_Aircraft_Lighting_Build_Guide.pdf)) |
@@ -44,7 +45,7 @@ License: MIT (software provided **AS IS**, without warranty).
 2. On first boot (or hold **BOOT** ~2s at reset), join Wi‑Fi **`AircraftLights-Setup`** (open)  
 3. Open **`http://4.3.2.1/`**, scan, save your **2.4 GHz** home network  
 4. Dashboard: **`http://aircraftlights.local/`** (or the IP shown after connect)  
-5. On the sim PC: install SimConnect bridge (script in the PDF), run with MSFS 2024, set dashboard to **MSFS 2024 UDP Auto** (UDP **4210**)
+5. On the sim PC: run [`msfs_lights_bridge.py`](msfs_lights_bridge.py) (see below), set dashboard to **MSFS 2024 UDP Auto** (UDP **4210**)
 
 Wi-Fi credentials are stored in NVS via the setup portal (**not** hardcoded in the sketch).
 
@@ -88,23 +89,41 @@ Assembly steps, silkscreen offsets, and troubleshooting → **PDF**.
 
 ---
 
-## SimConnect bridge (overview)
+## SimConnect bridge (MSFS 2024 → ESP32)
 
-Python on the flight-sim PC polls MSFS light vars (~20 Hz) and sends UDP to `aircraftlights.local:4210` as `nav,beacon,strobe,taxi` (`0`/`1`).
+The ESP does **not** talk to MSFS directly. A small Python script on the **sim PC** reads cockpit light switches via SimConnect and sends UDP to the board.
 
-```bash
-pip install SimConnect
+**Packet format** (port **4210**): `NAV=0|1 BCN=0|1 STR=0|1`
+
+### Requirements
+
+- ESP and PC on the **same LAN** (PC may be Ethernet; ESP on 2.4 GHz Wi‑Fi is fine)
+- Board IP from **Settings → Wi‑Fi → Board IP** (prefer IP over `.local` on Windows)
+- Dashboard mode: **MSFS 2024 UDP Auto** (Manual mode ignores UDP)
+
+### Install & run (Windows)
+
+```powershell
+py -m pip install SimConnect
+py msfs_lights_bridge.py 192.168.0.101
 ```
 
-Full script: see the PDF (section 6).
+Replace `192.168.0.101` with your Board IP. You can also set `AIRCRAFTLIGHTS_IP` or edit `DEFAULT_ESP_HOST` in the script.
+
+The bridge prints **Waiting for MSFS 2024...** until the sim is ready, then **Connected** / **Bridge running**. Start the script anytime; load into a flight when ready. Ctrl+C stops it.
+
+If MSFS quits, the script waits and reconnects automatically.
+
+Hardware / wiring detail: [build guide PDF](MSFS2024_Aircraft_Lighting_Build_Guide.pdf) (section 6).
 
 ---
 
 ## Docs
 
 - **This README**: overview and safe quick path  
+- **[msfs_lights_bridge.py](msfs_lights_bridge.py)**: SimConnect UDP bridge for MSFS 2024  
 - **[Dashboard & Settings Manual](DASHBOARD_MANUAL.md)**: description of every button and slider  
-- **[Build guide PDF](MSFS2024_Aircraft_Lighting_Build_Guide.pdf)**: BOM, wiring, assembly, bridge code ([view or download](MSFS2024_Aircraft_Lighting_Build_Guide.pdf))  
+- **[Build guide PDF](MSFS2024_Aircraft_Lighting_Build_Guide.pdf)**: BOM, wiring, assembly, bridge notes ([view or download](MSFS2024_Aircraft_Lighting_Build_Guide.pdf))  
 - **[Reddit](https://www.reddit.com/r/MicrosoftFlightSim/comments/1ygvvf2/wired_up_real_nav_beacon_and_strobe_lights_behind/)**: as seen on `r/MicrosoftFlightSim`  
 
 *Proceed at your own risk.*
