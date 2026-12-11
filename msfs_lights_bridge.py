@@ -23,6 +23,13 @@ DEFAULT_ESP_HOST = "192.168.0.101"  # change me, or pass IP on the command line
 ESP_PORT = 4210
 RETRY_SEC = 2.0
 
+# Python-SimConnect uses underscore keys (maps to SimVars with spaces).
+VARS = {
+    "NAV": ("LIGHT_NAV", "LIGHT_NAV_ON"),
+    "BCN": ("LIGHT_BEACON", "LIGHT_BEACON_ON"),
+    "STR": ("LIGHT_STROBE", "LIGHT_STROBE_ON"),
+}
+
 
 def resolve_host():
     if len(sys.argv) > 1 and sys.argv[1].strip():
@@ -40,19 +47,46 @@ def connect_sim():
         try:
             sm = SimConnect()
             aq = AircraftRequests(sm, _time=0)
-            _ = aq.get("LIGHT NAV")
+            _ = aq.get("LIGHT_NAV")
             print("Connected to MSFS 2024.", flush=True)
             return sm, aq
         except Exception:
             time.sleep(RETRY_SEC)
 
 
-def on(aq, name):
+def read_raw(aq, name):
     try:
-        v = aq.get(name)
-        return 1 if v else 0
-    except Exception:
+        return aq.get(name)
+    except Exception as e:
+        return f"ERR:{e}"
+
+
+def as_bit(raw):
+    if raw is None:
         return 0
+    try:
+        return 1 if float(raw) else 0
+    except (TypeError, ValueError):
+        return 1 if raw else 0
+
+
+def read_lights(aq):
+    """Return (bits dict, raw dict) using switch vars, falling back to *_ON."""
+    bits = {}
+    raw = {}
+    for label, (switch_key, on_key) in VARS.items():
+        v = read_raw(aq, switch_key)
+        raw[switch_key] = v
+        if v is None:
+            v2 = read_raw(aq, on_key)
+            raw[on_key] = v2
+            bits[label] = as_bit(v2)
+        else:
+            bits[label] = as_bit(v)
+    # Also sample the combined mask (handy for debugging)
+    raw["LIGHT_ON_STATES"] = read_raw(aq, "LIGHT_ON_STATES")
+    raw["LIGHT_STATES"] = read_raw(aq, "LIGHT_STATES")
+    return bits, raw
 
 
 def main():
@@ -63,19 +97,36 @@ def main():
 
     sm, aq = connect_sim()
     print("Bridge running. Toggle NAV / BEACON / STROBE in the cockpit.", flush=True)
+    print("Showing MSFS values below (updates when they change):", flush=True)
+
+    last_bits = None
+    last_print = 0.0
 
     while True:
         try:
-            msg = (
-                f"NAV={on(aq, 'LIGHT NAV')} "
-                f"BCN={on(aq, 'LIGHT BEACON')} "
-                f"STR={on(aq, 'LIGHT STROBE')}"
-            )
+            bits, raw = read_lights(aq)
+            msg = f"NAV={bits['NAV']} BCN={bits['BCN']} STR={bits['STR']}"
             sock.sendto(msg.encode(), (host, ESP_PORT))
+
+            now = time.time()
+            changed = bits != last_bits
+            # Print on change, and a heartbeat every 2s so you can see live raw data
+            if changed or (now - last_print) >= 2.0:
+                print(
+                    f"MSFS  send[{msg}]  "
+                    f"raw LIGHT_NAV={raw.get('LIGHT_NAV')!r} "
+                    f"LIGHT_BEACON={raw.get('LIGHT_BEACON')!r} "
+                    f"LIGHT_STROBE={raw.get('LIGHT_STROBE')!r}  "
+                    f"ON_STATES={raw.get('LIGHT_ON_STATES')!r}",
+                    flush=True,
+                )
+                last_bits = dict(bits)
+                last_print = now
         except Exception as e:
             print(f"bridge error: {e} - reconnecting...", flush=True)
             time.sleep(RETRY_SEC)
             sm, aq = connect_sim()
+            last_bits = None
             continue
         time.sleep(0.05)
 
