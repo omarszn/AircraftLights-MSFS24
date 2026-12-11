@@ -1750,6 +1750,10 @@ const char UPDATE_HTML[] PROGMEM = R"rawliteral(
       <p class="sub"><a href="/">← Back to dashboard</a> · Wi‑Fi, firmware updates &amp; OTA</p>
       <h2>Wi‑Fi (stored in device NVS)</h2>
       <p class="sub" style="margin-bottom:10px;">Router credentials live only in NVS on this board - OTA never overwrites them. Change network here, or forget to re-run the setup portal.</p>
+      <div class="meta" id="wifiLinkMeta">
+        Connected to: <strong id="wifiConnSsid">…</strong><br>
+        Board IP: <strong id="wifiConnIp">…</strong>
+      </div>
       <div class="field"><label for="wifiSsid">SSID</label><input id="wifiSsid" type="text" maxlength="32" autocomplete="off"></div>
       <div class="field"><label for="wifiPass">Password (leave blank to keep current)</label><input id="wifiPass" type="password" maxlength="64" autocomplete="new-password" placeholder="••••••••"></div>
       <div id="wifiMsg"></div>
@@ -2092,8 +2096,26 @@ function loadWifi(){
   fetch('/wifi/status', {cache:'no-store'}).then(r=>r.json()).then(d=>{
     document.getElementById('wifiSsid').value = d.ssid || '';
     document.getElementById('wifiPass').value = '';
-    document.getElementById('wifiMsg').className = '';
-    document.getElementById('wifiMsg').textContent = d.nvs ? 'Loaded from NVS (survives OTA)' : 'Not configured';
+    const connSsid = document.getElementById('wifiConnSsid');
+    const connIp = document.getElementById('wifiConnIp');
+    if (d.connected && d.ip) {
+      connSsid.textContent = d.ssid || 'Wi‑Fi';
+      const href = 'http://' + d.ip + '/';
+      connIp.innerHTML = '<a href="' + href + '" style="color:#58a6ff;text-decoration:none;font-weight:600;">' + d.ip + '</a>'
+        + (typeof d.rssi === 'number' && d.rssi ? ' <span style="color:var(--muted);font-weight:400;">(' + d.rssi + ' dBm)</span>' : '');
+      document.getElementById('wifiMsg').className = 'ok';
+      document.getElementById('wifiMsg').textContent = 'Online on ' + (d.ssid || 'Wi‑Fi') + ' · use this IP from Ethernet PCs';
+    } else if (d.setup) {
+      connSsid.textContent = 'Setup hotspot';
+      connIp.textContent = '4.3.2.1';
+      document.getElementById('wifiMsg').className = '';
+      document.getElementById('wifiMsg').textContent = d.nvs ? 'Saved in NVS, not joined yet' : 'Not configured';
+    } else {
+      connSsid.textContent = d.ssid || 'Not connected';
+      connIp.textContent = '-';
+      document.getElementById('wifiMsg').className = '';
+      document.getElementById('wifiMsg').textContent = d.nvs ? 'Saved in NVS (survives OTA)' : 'Not configured';
+    }
   }).catch(()=>{
     document.getElementById('wifiMsg').className = 'err';
     document.getElementById('wifiMsg').textContent = 'Could not load Wi‑Fi status';
@@ -2248,8 +2270,13 @@ void handleWifiStatus() {
   prefs.begin("acft_lights", true);
   bool nvs = prefs.getBool("wifi_ok", false);
   prefs.end();
+  bool connected = (!setupMode && WiFi.status() == WL_CONNECTED);
+  String ip = connected ? WiFi.localIP().toString() : "";
   String s = "{";
   s += "\"ssid\":\"" + jsonEscape(String(wifiSsid)) + "\",";
+  s += "\"ip\":\"" + jsonEscape(ip) + "\",";
+  s += "\"connected\":" + String(connected ? 1 : 0) + ",";
+  s += "\"rssi\":" + String(connected ? WiFi.RSSI() : 0) + ",";
   s += "\"nvs\":" + String(nvs ? 1 : 0) + ",";
   s += "\"setup\":" + String(setupMode ? 1 : 0);
   s += "}";

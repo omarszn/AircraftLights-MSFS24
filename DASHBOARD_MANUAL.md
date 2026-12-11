@@ -135,6 +135,7 @@ Per-channel brightness (0-100%) for PWM drive. Values are scaled by the safety c
 
 | Control | What it does |
 |---------|----------------|
+| **Connected to / Board IP** | Shows the current Wi‑Fi SSID and the board’s LAN IP (use this IP from an Ethernet PC if `.local` fails). |
 | **SSID / Password** | Home **2.4 GHz** network. Password field blank = keep the current password. |
 | **Save & Reboot** | Writes credentials to NVS and reboots to join that network. OTA does **not** wipe Wi‑Fi. |
 | **Forget & Setup Portal** | Clears Wi‑Fi from NVS and reboots into the **AircraftLights-Setup** hotspot (`http://4.3.2.1/`). Same idea as holding **BOOT** ~2s at reset. |
