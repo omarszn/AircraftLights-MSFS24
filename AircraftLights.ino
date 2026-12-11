@@ -886,6 +886,17 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   h2 { font-size:0.78rem; margin:0 0 6px; color:#c9d1d9; letter-spacing:0.04em; text-transform:uppercase; display:flex; justify-content:space-between; align-items:center; flex-shrink:0; gap:8px; }
   .stage { position:relative; flex:1; min-height:120px; background:radial-gradient(circle at 50% 48%, #1a2333 0%, #0b0f15 88%); border:1px solid var(--border); border-radius:8px; overflow:hidden; display:flex; align-items:center; justify-content:center; }
   .plane-svg { width:100%; height:100%; max-width:440px; max-height:360px; filter:drop-shadow(0 12px 18px rgba(0,0,0,0.65)); }
+  .acft-badge {
+    position:absolute; left:50%; bottom:10px; transform:translateX(-50%);
+    max-width:calc(100% - 24px); z-index:2; pointer-events:none;
+    padding:5px 12px; border-radius:8px; text-align:center;
+    background:rgba(227,179,65,0.12); border:1px solid #e3b341;
+    color:#e3b341; font-size:0.72rem; font-weight:700; letter-spacing:0.02em;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    box-shadow:0 0 0 1px rgba(227,179,65,0.08), 0 6px 16px rgba(0,0,0,0.35);
+  }
+  .acft-badge .acft-badge-kicker { display:block; font-size:0.58rem; font-weight:600; opacity:0.85; letter-spacing:0.06em; text-transform:uppercase; margin-bottom:1px; }
+  .acft-badge.dim { opacity:0.55; border-color:#8a7340; color:#c9b06a; background:rgba(227,179,65,0.06); }
   .btn-group { display:grid; grid-template-columns:1fr 1fr; gap:7px; }
   .btn-3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:7px; margin-top:7px; }
   .btn-phase { display:grid; grid-template-columns:repeat(5, 1fr); gap:6px; margin-top:7px; }
@@ -1107,6 +1118,10 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
               <text id="txtBcn" x="30" y="10.5" fill="#c9d1d9" font-size="8.5" font-weight="600" text-anchor="middle">BCN 0%</text>
             </g>
           </svg>
+          <div id="acftBadge" class="acft-badge dim" title="Aircraft blink library">
+            <span class="acft-badge-kicker">Aircraft</span>
+            <span id="acftBadgeName">Custom timing</span>
+          </div>
         </div>
       </div>
 
@@ -1404,16 +1419,35 @@ function applyUiLabels(){
     else el.disabled = false;
   });
   const lockHint = document.getElementById('timingLockHint');
+  const acftLabel = (activeAircraft && AIRCRAFT[activeAircraft])
+    ? AIRCRAFT[activeAircraft].label
+    : (activeAircraft || '');
   if (lockHint) {
-    const acftLabel = (activeAircraft && AIRCRAFT[activeAircraft])
-      ? AIRCRAFT[activeAircraft].label
-      : activeAircraft;
     lockHint.textContent = msfsLock
       ? ('MSFS auto' + (acftLabel ? (': ' + acftLabel) : ''))
       : '';
   }
   const timingCard = document.getElementById('timingCard');
   if (timingCard) timingCard.style.opacity = msfsLock ? '0.72' : '1';
+
+  const badge = document.getElementById('acftBadge');
+  const badgeName = document.getElementById('acftBadgeName');
+  const badgeKicker = badge ? badge.querySelector('.acft-badge-kicker') : null;
+  if (badge && badgeName && badgeKicker) {
+    if (acftLabel) {
+      badgeKicker.textContent = msfsLock ? 'Detected' : 'Library';
+      badgeName.textContent = acftLabel;
+      badge.classList.remove('dim');
+      badge.title = msfsLock
+        ? ('MSFS detected: ' + acftLabel)
+        : ('Aircraft blink library: ' + acftLabel);
+    } else {
+      badgeKicker.textContent = 'Aircraft';
+      badgeName.textContent = 'Custom timing';
+      badge.classList.add('dim');
+      badge.title = 'No library match - custom flash timing';
+    }
+  }
 
   const modeTxt = !st.sync
     ? `Alternating L/R (${sCnt.value}x)`
