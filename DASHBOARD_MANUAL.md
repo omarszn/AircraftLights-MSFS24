@@ -174,7 +174,7 @@ Use a matching partition scheme (e.g. **8M with SPIFFS / 3MB APP**) when buildin
 
 1. Note **Board IP** under Settings → Wi‑Fi.  
 2. On the Windows sim PC: `py -m pip install SimConnect`  
-3. Run: `py msfs_lights_bridge.py <Board-IP>`  
+3. Run: `py msfs_lights_bridge.py <Board-IP>` (add `--debug` to print raw MSFS values)  
 4. Select **MSFS 2024 UDP Auto** on the dashboard.  
 5. Load a flight; the script waits until MSFS is ready, then syncs light switches.
 

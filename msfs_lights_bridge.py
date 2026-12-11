@@ -6,12 +6,14 @@ to the ESP32 over UDP (~20 Hz).
 Usage:
   py -m pip install SimConnect
   py msfs_lights_bridge.py 192.168.0.101
+  py msfs_lights_bridge.py 192.168.0.101 --debug
 
 Or set AIRCRAFTLIGHTS_IP, or edit DEFAULT_ESP_HOST below.
 
 On the dashboard, select: MSFS 2024 UDP Auto
 Board IP is shown under Settings -> Wi-Fi.
 """
+import argparse
 import os
 import socket
 import sys
@@ -31,9 +33,28 @@ VARS = {
 }
 
 
-def resolve_host():
-    if len(sys.argv) > 1 and sys.argv[1].strip():
-        return sys.argv[1].strip()
+def parse_args():
+    p = argparse.ArgumentParser(
+        description="MSFS 2024 SimConnect -> AircraftLights UDP bridge"
+    )
+    p.add_argument(
+        "ip",
+        nargs="?",
+        default=None,
+        help="Board IP (default: AIRCRAFTLIGHTS_IP env or DEFAULT_ESP_HOST)",
+    )
+    p.add_argument(
+        "-d",
+        "--debug",
+        action="store_true",
+        help="Print raw MSFS light values (on change + every 2s)",
+    )
+    return p.parse_args()
+
+
+def resolve_host(cli_ip):
+    if cli_ip and cli_ip.strip():
+        return cli_ip.strip()
     env = os.environ.get("AIRCRAFTLIGHTS_IP", "").strip()
     if env:
         return env
@@ -70,58 +91,64 @@ def as_bit(raw):
         return 1 if raw else 0
 
 
-def read_lights(aq):
+def read_lights(aq, debug=False):
     """Return (bits dict, raw dict) using switch vars, falling back to *_ON."""
     bits = {}
     raw = {}
     for label, (switch_key, on_key) in VARS.items():
         v = read_raw(aq, switch_key)
-        raw[switch_key] = v
+        if debug:
+            raw[switch_key] = v
         if v is None:
             v2 = read_raw(aq, on_key)
-            raw[on_key] = v2
+            if debug:
+                raw[on_key] = v2
             bits[label] = as_bit(v2)
         else:
             bits[label] = as_bit(v)
-    # Also sample the combined mask (handy for debugging)
-    raw["LIGHT_ON_STATES"] = read_raw(aq, "LIGHT_ON_STATES")
-    raw["LIGHT_STATES"] = read_raw(aq, "LIGHT_STATES")
+    if debug:
+        raw["LIGHT_ON_STATES"] = read_raw(aq, "LIGHT_ON_STATES")
+        raw["LIGHT_STATES"] = read_raw(aq, "LIGHT_STATES")
     return bits, raw
 
 
 def main():
-    host = resolve_host()
+    args = parse_args()
+    debug = bool(args.debug)
+    host = resolve_host(args.ip)
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+
     print(f"AircraftLights bridge -> {host}:{ESP_PORT}", flush=True)
     print("Dashboard must be on: MSFS 2024 UDP Auto", flush=True)
+    if debug:
+        print("Debug on: raw MSFS values will be printed.", flush=True)
 
     sm, aq = connect_sim()
     print("Bridge running. Toggle NAV / BEACON / STROBE in the cockpit.", flush=True)
-    print("Showing MSFS values below (updates when they change):", flush=True)
 
     last_bits = None
     last_print = 0.0
 
     while True:
         try:
-            bits, raw = read_lights(aq)
+            bits, raw = read_lights(aq, debug=debug)
             msg = f"NAV={bits['NAV']} BCN={bits['BCN']} STR={bits['STR']}"
             sock.sendto(msg.encode(), (host, ESP_PORT))
 
-            now = time.time()
-            changed = bits != last_bits
-            # Print on change, and a heartbeat every 2s so you can see live raw data
-            if changed or (now - last_print) >= 2.0:
-                print(
-                    f"MSFS  send[{msg}]  "
-                    f"raw LIGHT_NAV={raw.get('LIGHT_NAV')!r} "
-                    f"LIGHT_BEACON={raw.get('LIGHT_BEACON')!r} "
-                    f"LIGHT_STROBE={raw.get('LIGHT_STROBE')!r}  "
-                    f"ON_STATES={raw.get('LIGHT_ON_STATES')!r}",
-                    flush=True,
-                )
-                last_bits = dict(bits)
-                last_print = now
+            if debug:
+                now = time.time()
+                changed = bits != last_bits
+                if changed or (now - last_print) >= 2.0:
+                    print(
+                        f"MSFS  send[{msg}]  "
+                        f"raw LIGHT_NAV={raw.get('LIGHT_NAV')!r} "
+                        f"LIGHT_BEACON={raw.get('LIGHT_BEACON')!r} "
+                        f"LIGHT_STROBE={raw.get('LIGHT_STROBE')!r}  "
+                        f"ON_STATES={raw.get('LIGHT_ON_STATES')!r}",
+                        flush=True,
+                    )
+                    last_bits = dict(bits)
+                    last_print = now
         except Exception as e:
             print(f"bridge error: {e} - reconnecting...", flush=True)
             time.sleep(RETRY_SEC)

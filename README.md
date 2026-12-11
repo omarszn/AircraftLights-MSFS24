@@ -110,6 +110,12 @@ py msfs_lights_bridge.py 192.168.0.101
 
 Replace `192.168.0.101` with your Board IP. You can also set `AIRCRAFTLIGHTS_IP` or edit `DEFAULT_ESP_HOST` in the script.
 
+Optional **debug** (prints raw SimConnect values on change + every 2s):
+
+```powershell
+py msfs_lights_bridge.py 192.168.0.101 --debug
+```
+
 The bridge prints **Waiting for MSFS 2024...** once until the sim is ready, then **Connected** / **Bridge running**. Start the script anytime; load into a flight when ready. Ctrl+C stops it.
 
 If MSFS quits, the script waits and reconnects automatically.
