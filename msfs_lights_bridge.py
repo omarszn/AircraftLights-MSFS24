@@ -1,7 +1,7 @@
 """MSFS 2024 -> AircraftLights UDP bridge.
 
 Waits until MSFS is ready, then sends NAV/BEACON/STROBE switch state
-to the ESP32 over UDP (~20 Hz).
+plus detected aircraft preset (ACFT=...) to the ESP32 over UDP (~20 Hz).
 
 Usage:
   py -m pip install SimConnect
@@ -16,7 +16,6 @@ Board IP is shown under Settings -> Wi-Fi.
 import argparse
 import os
 import socket
-import sys
 import time
 
 from SimConnect import SimConnect, AircraftRequests
@@ -31,6 +30,18 @@ VARS = {
     "BCN": ("LIGHT_BEACON", "LIGHT_BEACON_ON"),
     "STR": ("LIGHT_STROBE", "LIGHT_STROBE_ON"),
 }
+
+# Keyword -> preset name (first match wins; order matters).
+ACFT_RULES = [
+    ("airbus", ("airbus", "a318", "a319", "a320", "a321", "a330", "a340", "a350", "a380", "a22")),
+    ("embraer", ("embraer", "e170", "e175", "e190", "e195", "ejet", "phenom")),
+    ("bizjet", ("citation", "lear", "challenger", "gulfstream", "global 6", "global 7",
+                "falcon", "hawker", "premier", "phenom 300", "latitude", "longitude", "bizjet")),
+    ("cessna", ("cessna", "c152", "c172", "c182", "c208", "skyhawk", "skylan", "caravan",
+                "piper", "diamond", "da40", "da62", "bonanza", "cirrus", "sr20", "sr22", "ga ")),
+    ("boeing", ("boeing", "b737", "b747", "b757", "b767", "b777", "b787",
+                "737", "747", "757", "767", "777", "787", "bbj", "max ")),
+]
 
 
 def parse_args():
@@ -47,7 +58,7 @@ def parse_args():
         "-d",
         "--debug",
         action="store_true",
-        help="Print raw MSFS light values (on change + every 2s)",
+        help="Print raw MSFS light/aircraft values (on change + every 2s)",
     )
     return p.parse_args()
 
@@ -91,6 +102,31 @@ def as_bit(raw):
         return 1 if raw else 0
 
 
+def as_text(raw):
+    if raw is None:
+        return ""
+    if isinstance(raw, bytes):
+        try:
+            return raw.decode("utf-8", errors="ignore")
+        except Exception:
+            return str(raw)
+    return str(raw)
+
+
+def detect_aircraft(aq):
+    """Map TITLE / ATC TYPE / ATC MODEL to a dashboard preset name."""
+    title = as_text(read_raw(aq, "TITLE"))
+    atc_type = as_text(read_raw(aq, "ATC_TYPE"))
+    atc_model = as_text(read_raw(aq, "ATC_MODEL"))
+    blob = f"{title} {atc_type} {atc_model}".lower()
+    preset = "boeing"
+    for name, keys in ACFT_RULES:
+        if any(k in blob for k in keys):
+            preset = name
+            break
+    return preset, title.strip() or atc_model.strip() or atc_type.strip() or "unknown"
+
+
 def read_lights(aq, debug=False):
     """Return (bits dict, raw dict) using switch vars, falling back to *_ON."""
     bits = {}
@@ -127,20 +163,37 @@ def main():
     print("Bridge running. Toggle NAV / BEACON / STROBE in the cockpit.", flush=True)
 
     last_bits = None
+    last_acft = None
+    last_title = None
     last_print = 0.0
+    acft = "boeing"
+    title = ""
+    title_check_at = 0.0
 
     while True:
         try:
+            now = time.time()
+            # Aircraft title changes rarely; poll ~2 Hz
+            if (now - title_check_at) >= 0.5:
+                acft, title = detect_aircraft(aq)
+                title_check_at = now
+                if acft != last_acft or title != last_title:
+                    print(f"Aircraft: {title or 'unknown'} -> preset {acft}", flush=True)
+                    last_acft = acft
+                    last_title = title
+
             bits, raw = read_lights(aq, debug=debug)
-            msg = f"NAV={bits['NAV']} BCN={bits['BCN']} STR={bits['STR']}"
+            msg = (
+                f"NAV={bits['NAV']} BCN={bits['BCN']} STR={bits['STR']} "
+                f"ACFT={acft}"
+            )
             sock.sendto(msg.encode(), (host, ESP_PORT))
 
             if debug:
-                now = time.time()
                 changed = bits != last_bits
                 if changed or (now - last_print) >= 2.0:
                     print(
-                        f"MSFS  send[{msg}]  "
+                        f"MSFS  send[{msg}]  title={title!r}  "
                         f"raw LIGHT_NAV={raw.get('LIGHT_NAV')!r} "
                         f"LIGHT_BEACON={raw.get('LIGHT_BEACON')!r} "
                         f"LIGHT_STROBE={raw.get('LIGHT_STROBE')!r}  "
@@ -154,6 +207,8 @@ def main():
             time.sleep(RETRY_SEC)
             sm, aq = connect_sim()
             last_bits = None
+            last_acft = None
+            last_title = None
             continue
         time.sleep(0.05)
 

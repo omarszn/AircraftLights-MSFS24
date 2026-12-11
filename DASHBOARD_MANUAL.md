@@ -50,8 +50,8 @@ Top-down plane preview of the five channels. Glows and % labels follow the same 
 
 | Button | What it does |
 |--------|----------------|
-| **MSFS 2024 UDP Auto** | Lights follow UDP packets from the PC bridge ([`msfs_lights_bridge.py`](msfs_lights_bridge.py)) on port **4210** (`NAV` / `BCN` / `STR`). Flip the plane’s exterior light switches in MSFS; the real LEDs follow. |
-| **Simulation / Manual** | You control NAV / BEACON / STROBES (and presets) from the browser. UDP is ignored while this mode is active. |
+| **MSFS 2024 UDP Auto** | Lights follow UDP from [`msfs_lights_bridge.py`](msfs_lights_bridge.py) (`NAV` / `BCN` / `STR`). The bridge also detects the aircraft and sends `ACFT=…` so strobe timing auto-matches (Boeing / Airbus / …). **Strobe Sync & Flash Timing** is locked gray; brightness/power stay editable. |
+| **Simulation / Manual** | You control NAV / BEACON / STROBES and all timing presets from the browser. UDP is ignored while this mode is active. |
 
 ### Light master toggles
 

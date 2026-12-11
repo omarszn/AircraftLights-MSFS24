@@ -8,6 +8,8 @@
 #include <Preferences.h>
 #include <ArduinoOTA.h>
 #include <Update.h>
+#include <string.h>
+#include <strings.h>
 #include "esp_private/brownout.h"
 
 // ==================================================
@@ -94,6 +96,7 @@ int cfgGhLocal = 1;      // 1 = air-gapped: never contact GitHub (default)
 int cfgGhAutoCheck = 0;  // periodic GitHub check (requires Local only OFF)
 int cfgGhAutoUpdate = 0; // auto-download+flash when newer (requires auto-check)
 int cfgLag = 0;          // browser live-preview delay vs physical LEDs (ms)
+char cfgAcft[16] = "";   // MSFS-detected preset: boeing/airbus/... (UDP Auto)
 
 bool flashDirty = false;
 uint32_t lastChangeMs = 0;
@@ -585,6 +588,7 @@ String configJson() {
   s += "\"ghchk\":" + String(cfgGhAutoCheck) + ",";
   s += "\"ghupd\":" + String(cfgGhAutoUpdate) + ",";
   s += "\"lag\":" + String(cfgLag) + ",";
+  s += "\"acft\":\"" + String(cfgAcft) + "\",";
   s += "\"fw\":\"" + String(FW_VERSION) + "\",";
   s += "\"ghok\":" + String(githubConfigured() ? 1 : 0) + ",";
   s += "\"now\":" + String(millis());
@@ -628,7 +632,16 @@ String stateJson() {
   s += "\"bcn\":" + String(cfgBcn) + ",";
   s += "\"str\":" + String(cfgStr) + ",";
   s += "\"now\":" + String(millis()) + ",";
-  s += "\"man\":" + String(cfgMan);
+  s += "\"man\":" + String(cfgMan) + ",";
+  s += "\"sync\":" + String(cfgSync) + ",";
+  s += "\"alt\":" + String(cfgAlt) + ",";
+  s += "\"mtim\":" + String(cfgMtim) + ",";
+  s += "\"cnt\":" + String(cfgCnt) + ",";
+  s += "\"sc\":" + String(cfgSc) + ",";
+  s += "\"sp\":" + String(cfgSp) + ",";
+  s += "\"bc2\":" + String(cfgBc2) + ",";
+  s += "\"bp\":" + String(cfgBp) + ",";
+  s += "\"acft\":\"" + String(cfgAcft) + "\"";
   s += "}";
   return s;
 }
@@ -1110,8 +1123,8 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
 
     <!-- RIGHT COLUMN: TIMING/SYNC + BRIGHTNESS/POWER -->
     <div class="col">
-      <div class="card">
-        <h2>Strobe Sync &amp; Flash Timing</h2>
+      <div class="card" id="timingCard">
+        <h2>Strobe Sync &amp; Flash Timing <span class="hint" id="timingLockHint"></span></h2>
         <div class="btn-3" style="margin-top:0; margin-bottom:6px;">
           <button id="btnSync" onclick="toggleSync()">Sync L+R: OFF</button>
           <button id="btnAlt" onclick="toggleAlt()" disabled>Alt Beacon: OFF</button>
@@ -1322,6 +1335,32 @@ function applyUiLabels(){
   bCyc.disabled = locked;
   hintBCyc.innerText = locked ? 'Fires strictly after strobe burst finishes' : 'Independent beacon interval';
 
+  // MSFS UDP Auto: timing is driven by detected aircraft - lock the whole timing card
+  const msfsLock = !st.man;
+  const timingControls = [
+    btnSync, btnAlt, btnTim,
+    document.getElementById('acBoeing'), document.getElementById('acAirbus'),
+    document.getElementById('acEmbraer'), document.getElementById('acCessna'),
+    document.getElementById('acComet'), document.getElementById('acBizjet'),
+    sCnt, sCyc, sPls, bCyc, bPls
+  ];
+  timingControls.forEach(el=>{
+    if (!el) return;
+    if (msfsLock) el.disabled = true;
+    else if (el === btnAlt) el.disabled = !st.sync;
+    else if (el === sPls) el.disabled = !st.mtim;
+    else if (el === bCyc) el.disabled = locked;
+    else el.disabled = false;
+  });
+  const lockHint = document.getElementById('timingLockHint');
+  if (lockHint) {
+    lockHint.textContent = msfsLock
+      ? ('MSFS auto' + (activeAircraft ? (': ' + activeAircraft) : ''))
+      : '';
+  }
+  const timingCard = document.getElementById('timingCard');
+  if (timingCard) timingCard.style.opacity = msfsLock ? '0.72' : '1';
+
   const modeTxt = !st.sync
     ? `Alternating L/R (${sCnt.value}x)`
     : (st.alt ? `Synced L+R / Seq Beacon (${sCnt.value}x)` : `Synced L+R Strobes (${sCnt.value}x)`);
@@ -1480,6 +1519,7 @@ function setLinkOnline(on){
   const fv = document.getElementById('fwVer');
   if (fv && c.fw) fv.textContent = c.fw;
   if (typeof c.lag === 'number') previewLagMs = Math.max(0, Math.min(1000, c.lag|0));
+  if (c.acft) activeAircraft = c.acft;
   window.__ghLocal = c.ghlocal ? 1 : 0;
   window.__ghAutoUpdate = c.ghupd ? 1 : 0;
   const fwMsg = document.getElementById('fwUpdMsg');
@@ -1667,6 +1707,19 @@ setInterval(()=>{
     if (!st.man && !syncInFlight && !syncTimer) {
       st.nav = d.nav; st.beacon = d.bcn; st.strobe = d.str;
       if (typeof d.man === 'number') st.man = d.man;
+      if (typeof d.sync === 'number') st.sync = d.sync;
+      if (typeof d.alt === 'number') st.alt = d.alt;
+      if (typeof d.mtim === 'number') st.mtim = d.mtim;
+      if (typeof d.cnt === 'number') sCnt.value = d.cnt;
+      if (typeof d.sc === 'number') sCyc.value = d.sc;
+      if (typeof d.sp === 'number') sPls.value = d.sp;
+      if (typeof d.bc2 === 'number') bCyc.value = d.bc2;
+      if (typeof d.bp === 'number') bPls.value = d.bp;
+      if (d.acft) activeAircraft = d.acft;
+      else matchAircraftFromConfig();
+      applyUiLabels();
+    } else if (typeof d.man === 'number' && d.man !== st.man) {
+      st.man = d.man;
       applyUiLabels();
     }
   }).catch(()=>setLinkOnline(false));
@@ -2631,11 +2684,64 @@ void handleSet() {
   server.send(200, "application/json", String("{\"ok\":1,\"now\":") + millis() + "}");
 }
 
+struct AcftPreset {
+  const char* name;
+  int sync;
+  int alt;
+  int cnt;
+  int sc;
+  int sp;
+  int bc2;
+  int bp;
+};
+
+// Keep in sync with dashboard AIRCRAFT presets in INDEX_HTML
+static const AcftPreset ACFT_PRESETS[] = {
+  {"boeing",  1, 0, 1, 1200, 50, 1000, 90},
+  {"airbus",  1, 1, 2, 1100, 45, 1100, 100},
+  {"embraer", 1, 0, 2, 1200, 50, 1000, 90},
+  {"cessna",  0, 0, 1, 1200, 60, 1200, 100},
+  {"comet",   1, 0, 4, 1400, 35, 1100, 90},
+  {"bizjet",  1, 1, 2, 1000, 40, 1000, 80},
+};
+
+bool applyAircraftPreset(const char* name) {
+  if (!name || !name[0]) return false;
+  for (size_t i = 0; i < sizeof(ACFT_PRESETS) / sizeof(ACFT_PRESETS[0]); i++) {
+    if (strcasecmp(ACFT_PRESETS[i].name, name) != 0) continue;
+    if (strcasecmp(cfgAcft, ACFT_PRESETS[i].name) == 0
+        && cfgSync == ACFT_PRESETS[i].sync
+        && cfgAlt == ACFT_PRESETS[i].alt
+        && cfgCnt == ACFT_PRESETS[i].cnt
+        && cfgSc == ACFT_PRESETS[i].sc
+        && cfgSp == ACFT_PRESETS[i].sp
+        && cfgBc2 == ACFT_PRESETS[i].bc2
+        && cfgBp == ACFT_PRESETS[i].bp) {
+      return true;
+    }
+    cfgSync = ACFT_PRESETS[i].sync;
+    cfgAlt  = ACFT_PRESETS[i].alt;
+    cfgMtim = 0;
+    cfgCnt  = ACFT_PRESETS[i].cnt;
+    cfgSc   = ACFT_PRESETS[i].sc;
+    cfgSp   = ACFT_PRESETS[i].sp;
+    cfgBc2  = ACFT_PRESETS[i].bc2;
+    cfgBp   = ACFT_PRESETS[i].bp;
+    strncpy(cfgAcft, ACFT_PRESETS[i].name, sizeof(cfgAcft) - 1);
+    cfgAcft[sizeof(cfgAcft) - 1] = 0;
+    flashDirty = true;
+    lastChangeMs = millis();
+    Serial.printf("MSFS aircraft preset: %s\n", cfgAcft);
+    return true;
+  }
+  return false;
+}
+
 void handleUdp() {
   int packetSize = udp.parsePacket();
   if (packetSize <= 0 || cfgMan) return;
 
-  char buf[128];
+  char buf[192];
   int len = udp.read(buf, sizeof(buf) - 1);
   if (len <= 0) return;
   buf[len] = '\0';
@@ -2648,6 +2754,20 @@ void handleUdp() {
   if (msg.indexOf("NAV=1") >= 0) cfgNav = 1;
   if (msg.indexOf("STR=0") >= 0) cfgStr = 0;
   if (msg.indexOf("STR=1") >= 0) cfgStr = 1;
+
+  int ac = msg.indexOf("ACFT=");
+  if (ac >= 0) {
+    int start = ac + 5;
+    int end = start;
+    while (end < (int)msg.length()) {
+      char c = msg.charAt(end);
+      if (c == ' ' || c == '\t' || c == '\r' || c == '\n') break;
+      end++;
+    }
+    String name = msg.substring(start, end);
+    name.trim();
+    if (name.length() > 0) applyAircraftPreset(name.c_str());
+  }
 }
 
 void setup() {

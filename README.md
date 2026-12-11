@@ -93,7 +93,9 @@ Assembly steps, silkscreen offsets, and troubleshooting → **PDF**.
 
 The ESP does **not** talk to MSFS directly. A small Python script on the **sim PC** reads cockpit light switches via SimConnect and sends UDP to the board.
 
-**Packet format** (port **4210**): `NAV=0|1 BCN=0|1 STR=0|1`
+**Packet format** (port **4210**): `NAV=0|1 BCN=0|1 STR=0|1 ACFT=boeing|airbus|embraer|cessna|comet|bizjet`
+
+The bridge detects the aircraft from MSFS (`TITLE` / ATC type/model) and sends `ACFT=…`. In **MSFS 2024 UDP Auto**, the dashboard locks strobe timing to that preset (brightness/power stay editable).
 
 ### Requirements
 
