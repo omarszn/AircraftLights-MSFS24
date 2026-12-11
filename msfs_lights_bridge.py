@@ -35,19 +35,15 @@ def resolve_host():
 
 def connect_sim():
     """Retry SimConnect until MSFS 2024 is running and accepting connections."""
-    attempt = 0
+    print("Waiting for MSFS 2024...", flush=True)
     while True:
-        attempt += 1
         try:
-            print("Waiting for MSFS 2024...", flush=True)
             sm = SimConnect()
             aq = AircraftRequests(sm, _time=0)
             _ = aq.get("LIGHT NAV")
             print("Connected to MSFS 2024.", flush=True)
             return sm, aq
-        except Exception as e:
-            msg = str(e).strip() or type(e).__name__
-            print(f"  not ready yet ({msg}) - retry in {RETRY_SEC:.0f}s [{attempt}]", flush=True)
+        except Exception:
             time.sleep(RETRY_SEC)
 
 
