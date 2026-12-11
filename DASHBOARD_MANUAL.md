@@ -89,18 +89,11 @@ Quick combinations for typical exterior-light use. They set NAV / BEACON / STROB
 | **Alt Beacon** | When available with certain patterns, runs the beacon in sequence with the strobe cycle instead of fully independent timing. |
 | **Pulse: AUTO / MANUAL** | **AUTO** = strobe pulse width is derived from burst count and cycle time (pulse slider disabled). **MANUAL** = you set **Strobe Flash Pulse** yourself. |
 
-### Aircraft-style presets
+### Aircraft blink library
 
-Loads a typical sync / burst / timing recipe (you can still fine-tune sliders after):
+Use the **Aircraft blink library** dropdown under Strobe Sync & Flash Timing. It loads an approximate sync / burst / timing recipe for common types (Boeing 737/777/787, Airbus A320/A350, E-Jets, CRJ, Citation, C172, CometFlash, and more). You can still fine-tune sliders after picking one.
 
-| Preset | Intent |
-|--------|--------|
-| **Boeing 1×** | Single wingtip flash, independent beacon |
-| **Airbus 2×** | Double flash; beacon often sequenced |
-| **Embraer 2×** | Synced double-flash look |
-| **Cessna GA 1×** | Alternating L/R single flash |
-| **CometFlash 4×** | Multi-pulse Whelen-style burst |
-| **Bizjet 2×** | Tighter double flash + sequenced beacon feel |
+In **MSFS 2024 UDP Auto**, the bridge detects the flown aircraft and selects the matching library entry automatically; the dropdown stays locked until you switch back to Manual.
 
 ### Timing sliders
 

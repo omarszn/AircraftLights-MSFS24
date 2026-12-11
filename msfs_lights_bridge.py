@@ -31,16 +31,46 @@ VARS = {
     "STR": ("LIGHT_STROBE", "LIGHT_STROBE_ON"),
 }
 
-# Keyword -> preset name (first match wins; order matters).
+# Keyword -> library id (first match wins; put specific types before family fallbacks).
+# Ids must match AircraftLights.ino AIRCRAFT / ACFT_PRESETS.
 ACFT_RULES = [
-    ("airbus", ("airbus", "a318", "a319", "a320", "a321", "a330", "a340", "a350", "a380", "a22")),
-    ("embraer", ("embraer", "e170", "e175", "e190", "e195", "ejet", "phenom")),
-    ("bizjet", ("citation", "lear", "challenger", "gulfstream", "global 6", "global 7",
-                "falcon", "hawker", "premier", "phenom 300", "latitude", "longitude", "bizjet")),
-    ("cessna", ("cessna", "c152", "c172", "c182", "c208", "skyhawk", "skylan", "caravan",
-                "piper", "diamond", "da40", "da62", "bonanza", "cirrus", "sr20", "sr22", "ga ")),
-    ("boeing", ("boeing", "b737", "b747", "b757", "b767", "b777", "b787",
-                "737", "747", "757", "767", "777", "787", "bbj", "max ")),
+    # Boeing types
+    ("b737", ("737", "b737", "bbj", "max ")),
+    ("b747", ("747", "b747")),
+    ("b757", ("757", "b757")),
+    ("b767", ("767", "b767")),
+    ("b777", ("777", "b777")),
+    ("b787", ("787", "b787", "dreamliner")),
+    # Airbus types
+    ("a220", ("a220", "a22", "cs100", "cs300", "bombardier cseries")),
+    ("a320", ("a318", "a319", "a320", "a321")),
+    ("a330", ("a330",)),
+    ("a350", ("a350",)),
+    ("a380", ("a380",)),
+    # Regional
+    ("e170", ("embraer e", "e170", "e175", "e190", "e195", "ejet", "e-jet")),
+    ("crj", ("crj", "canadair", "bombardier crj")),
+    ("dash8", ("dash 8", "dash8", "q400", "dhc-8", "dhc8")),
+    ("atr", ("atr 42", "atr 72", "atr42", "atr72", "atr-")),
+    ("md80", ("md-80", "md-81", "md-82", "md-83", "md-87", "md-88", "md-90",
+              "md80", "md90", "boeing md")),
+    # Bizjets
+    ("citation", ("citation", "cj1", "cj2", "cj3", "cj4", "latitude", "longitude", "mustang")),
+    ("learjet", ("learjet", "lear jet", "lear 45", "lear 60", "lear 75")),
+    ("gulfstrm", ("gulfstream", "g650", "g700", "g500", "g550", "g280")),
+    ("challeng", ("challenger", "global 5", "global 6", "global 7", "global express")),
+    ("bizjet", ("falcon", "hawker", "premier", "phenom 300", "phenom", "bizjet")),
+    # GA
+    ("c172", ("c172", "skyhawk", "cessna 172")),
+    ("c208", ("c208", "caravan", "grand caravan", "skylan")),
+    ("sr22", ("sr20", "sr22", "cirrus")),
+    ("da40", ("da40", "da42", "da62", "diamond")),
+    ("piper", ("piper", "cherokee", "archer", "warrior", "seneca", "saratoga")),
+    ("cessna", ("cessna", "c152", "c182", "bonanza", "ga ")),
+    # Family fallbacks (last)
+    ("airbus", ("airbus",)),
+    ("embraer", ("embraer",)),
+    ("boeing", ("boeing",)),
 ]
 
 
@@ -114,7 +144,7 @@ def as_text(raw):
 
 
 def detect_aircraft(aq):
-    """Map TITLE / ATC TYPE / ATC MODEL to a dashboard preset name."""
+    """Map TITLE / ATC TYPE / ATC MODEL to a dashboard library id."""
     title = as_text(read_raw(aq, "TITLE"))
     atc_type = as_text(read_raw(aq, "ATC_TYPE"))
     atc_model = as_text(read_raw(aq, "ATC_MODEL"))

@@ -96,7 +96,7 @@ int cfgGhLocal = 1;      // 1 = air-gapped: never contact GitHub (default)
 int cfgGhAutoCheck = 0;  // periodic GitHub check (requires Local only OFF)
 int cfgGhAutoUpdate = 0; // auto-download+flash when newer (requires auto-check)
 int cfgLag = 0;          // browser live-preview delay vs physical LEDs (ms)
-char cfgAcft[16] = "";   // MSFS-detected preset: boeing/airbus/... (UDP Auto)
+char cfgAcft[24] = "";   // Aircraft library id (UDP Auto / dropdown)
 
 bool flashDirty = false;
 uint32_t lastChangeMs = 0;
@@ -414,6 +414,7 @@ void savePrefs() {
   prefs.putInt("ghchk", cfgGhAutoCheck);
   prefs.putInt("ghupd", cfgGhAutoUpdate);
   prefs.putInt("plag",  cfgLag);
+  prefs.putString("acft", cfgAcft);
   prefs.end();
   flashDirty = false;
 }
@@ -491,6 +492,11 @@ void loadPrefs() {
   cfgGhAutoCheck = prefs.getInt("ghchk", 0) ? 1 : 0;
   cfgGhAutoUpdate = prefs.getInt("ghupd", 0) ? 1 : 0;
   cfgLag = constrain(prefs.getInt("plag", cfgLag), 0, 1000);
+  {
+    String a = prefs.getString("acft", "");
+    a.toCharArray(cfgAcft, sizeof(cfgAcft));
+    cfgAcft[sizeof(cfgAcft) - 1] = 0;
+  }
   if (cfgGhLocal) {
     cfgGhAutoCheck = 0;
     cfgGhAutoUpdate = 0;
@@ -884,6 +890,11 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
   .btn-3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:7px; margin-top:7px; }
   .btn-phase { display:grid; grid-template-columns:repeat(5, 1fr); gap:6px; margin-top:7px; }
   .btn-acft { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin-bottom:6px; }
+  .acft-select-wrap { margin-bottom:8px; }
+  .acft-select-wrap label { display:block; font-size:0.72rem; color:var(--muted); margin-bottom:4px; }
+  #acftSelect { width:100%; background:#0d1117; color:var(--text); border:1px solid var(--border); border-radius:7px; padding:8px 10px; font-size:0.8rem; font-weight:600; }
+  #acftSelect:disabled { opacity:0.45; cursor:not-allowed; }
+  #acftSelect:focus { outline:none; border-color:#58a6ff; }
   button { background:#21262d; color:var(--text); border:1px solid var(--border); padding:6px 6px; border-radius:7px; cursor:pointer; font-weight:600; font-size:0.74rem; transition:0.15s; touch-action:manipulation; }
   button:hover:not(:disabled) { border-color:#58a6ff; }
   button.active { background:var(--accent); border-color:var(--accent); color:#fff; }
@@ -1130,13 +1141,9 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
           <button id="btnAlt" onclick="toggleAlt()" disabled>Alt Beacon: OFF</button>
           <button id="btnTim" class="active" onclick="toggleTiming()">Pulse: AUTO</button>
         </div>
-        <div class="btn-acft">
-          <button id="acBoeing" onclick="aircraftPreset('boeing')">Boeing 1×</button>
-          <button id="acAirbus" onclick="aircraftPreset('airbus')">Airbus 2×</button>
-          <button id="acEmbraer" onclick="aircraftPreset('embraer')">Embraer 2×</button>
-          <button id="acCessna" onclick="aircraftPreset('cessna')">Cessna GA 1×</button>
-          <button id="acComet" onclick="aircraftPreset('comet')">CometFlash 4×</button>
-          <button id="acBizjet" onclick="aircraftPreset('bizjet')">Bizjet 2×</button>
+        <div class="acft-select-wrap">
+          <label for="acftSelect">Aircraft blink library</label>
+          <select id="acftSelect" onchange="aircraftPreset(this.value)"></select>
         </div>
         <div class="row">
           <div><label>Flashes per Burst</label><span class="hint">Pulses per strobe trigger (1x - 10x)</span></div>
@@ -1216,25 +1223,72 @@ function espNowMs(){
   return Math.floor(performance.now() + (espClockOffset || 0) - previewLagMs);
 }
 
+// Approximate exterior strobe/beacon patterns (not official OEM timing).
+// Keep ids short (<=23 chars). Groups feed the dropdown optgroups.
 const AIRCRAFT = {
-  // Boeing: typically single wingtip flash ~50 FPM; beacon independent ~60 FPM (often unsynced to strobes)
-  boeing:  { sync:1, alt:0, cnt:1, sc:1200, sp:50, bc:1000, bp:90 },
-  // Airbus: wingtip double-flash ~55-60 FPM, then red beacon in sequence
-  airbus:  { sync:1, alt:1, cnt:2, sc:1100, sp:45, bc:1100, bp:100 },
-  // Embraer E-Jets: commonly read as synced double-flash wingtip look
-  embraer: { sync:1, alt:0, cnt:2, sc:1200, sp:50, bc:1000, bp:90 },
-  // Cessna / classic GA: single flash, alternating L/R wingtip supplies ~50 FPM
-  cessna:  { sync:0, alt:0, cnt:1, sc:1200, sp:60, bc:1200, bp:100 },
-  // Whelen CometFlash (common GA upgrade): 4-pulse burst
-  comet:   { sync:1, alt:0, cnt:4, sc:1400, sp:35, bc:1100, bp:90 },
-  // Bizjet: tighter double-flash with sequenced beacon
-  bizjet:  { sync:1, alt:1, cnt:2, sc:1000, sp:40, bc:1000, bp:80 }
+  // Families / generic
+  boeing:  { label:'Boeing (generic 1×)', group:'Families', sync:1, alt:0, cnt:1, sc:1200, sp:50, bc:1000, bp:90 },
+  airbus:  { label:'Airbus (generic 2×)', group:'Families', sync:1, alt:1, cnt:2, sc:1100, sp:45, bc:1100, bp:100 },
+  embraer: { label:'Embraer (generic 2×)', group:'Families', sync:1, alt:0, cnt:2, sc:1200, sp:50, bc:1000, bp:90 },
+  cessna:  { label:'GA / Cessna (alt 1×)', group:'Families', sync:0, alt:0, cnt:1, sc:1200, sp:60, bc:1200, bp:100 },
+  comet:   { label:'Whelen CometFlash 4×', group:'Families', sync:1, alt:0, cnt:4, sc:1400, sp:35, bc:1100, bp:90 },
+  bizjet:  { label:'Bizjet (generic 2×)', group:'Families', sync:1, alt:1, cnt:2, sc:1000, sp:40, bc:1000, bp:80 },
+  // Boeing
+  b737:    { label:'Boeing 737 / MAX', group:'Boeing', sync:1, alt:0, cnt:1, sc:1200, sp:50, bc:1000, bp:90 },
+  b747:    { label:'Boeing 747', group:'Boeing', sync:1, alt:0, cnt:1, sc:1250, sp:55, bc:1050, bp:95 },
+  b757:    { label:'Boeing 757', group:'Boeing', sync:1, alt:0, cnt:1, sc:1200, sp:50, bc:1000, bp:90 },
+  b767:    { label:'Boeing 767', group:'Boeing', sync:1, alt:0, cnt:1, sc:1200, sp:50, bc:1000, bp:90 },
+  b777:    { label:'Boeing 777', group:'Boeing', sync:1, alt:0, cnt:1, sc:1150, sp:50, bc:1000, bp:90 },
+  b787:    { label:'Boeing 787', group:'Boeing', sync:1, alt:0, cnt:1, sc:1100, sp:45, bc:950, bp:85 },
+  // Airbus
+  a220:    { label:'Airbus A220', group:'Airbus', sync:1, alt:1, cnt:2, sc:1150, sp:45, bc:1150, bp:95 },
+  a320:    { label:'Airbus A320 family', group:'Airbus', sync:1, alt:1, cnt:2, sc:1100, sp:45, bc:1100, bp:100 },
+  a330:    { label:'Airbus A330', group:'Airbus', sync:1, alt:1, cnt:2, sc:1100, sp:45, bc:1100, bp:100 },
+  a350:    { label:'Airbus A350', group:'Airbus', sync:1, alt:1, cnt:2, sc:1050, sp:40, bc:1050, bp:95 },
+  a380:    { label:'Airbus A380', group:'Airbus', sync:1, alt:1, cnt:2, sc:1100, sp:45, bc:1100, bp:100 },
+  // Regional / other airliners
+  e170:    { label:'Embraer E-Jets', group:'Regional', sync:1, alt:0, cnt:2, sc:1200, sp:50, bc:1000, bp:90 },
+  crj:     { label:'CRJ / Bombardier RJ', group:'Regional', sync:1, alt:0, cnt:2, sc:1150, sp:45, bc:1000, bp:90 },
+  dash8:   { label:'Dash 8 / Q400', group:'Regional', sync:1, alt:0, cnt:1, sc:1200, sp:55, bc:1100, bp:95 },
+  atr:     { label:'ATR 42/72', group:'Regional', sync:1, alt:0, cnt:1, sc:1250, sp:55, bc:1150, bp:95 },
+  md80:    { label:'MD-80 / MD-90', group:'Regional', sync:1, alt:0, cnt:1, sc:1200, sp:50, bc:1000, bp:90 },
+  // Bizjets
+  citation:{ label:'Cessna Citation', group:'Bizjet', sync:1, alt:1, cnt:2, sc:1000, sp:40, bc:1000, bp:80 },
+  learjet: { label:'Learjet', group:'Bizjet', sync:1, alt:1, cnt:2, sc:950, sp:40, bc:950, bp:80 },
+  gulfstrm:{ label:'Gulfstream', group:'Bizjet', sync:1, alt:1, cnt:2, sc:1000, sp:40, bc:1000, bp:85 },
+  challeng:{ label:'Challenger / Global', group:'Bizjet', sync:1, alt:1, cnt:2, sc:1000, sp:40, bc:1000, bp:80 },
+  // GA
+  c172:    { label:'Cessna 172', group:'General Aviation', sync:0, alt:0, cnt:1, sc:1200, sp:60, bc:1200, bp:100 },
+  c208:    { label:'Cessna 208 Caravan', group:'General Aviation', sync:0, alt:0, cnt:1, sc:1250, sp:60, bc:1200, bp:100 },
+  sr22:    { label:'Cirrus SR20/SR22', group:'General Aviation', sync:0, alt:0, cnt:1, sc:1150, sp:55, bc:1150, bp:95 },
+  da40:    { label:'Diamond DA40/DA62', group:'General Aviation', sync:0, alt:0, cnt:1, sc:1200, sp:55, bc:1200, bp:100 },
+  piper:   { label:'Piper (generic GA)', group:'General Aviation', sync:0, alt:0, cnt:1, sc:1200, sp:60, bc:1200, bp:100 }
 };
 
-const ACFT_BTNS = {
-  boeing:'acBoeing', airbus:'acAirbus', embraer:'acEmbraer',
-  cessna:'acCessna', comet:'acComet', bizjet:'acBizjet'
-};
+function fillAircraftSelect(){
+  const sel = document.getElementById('acftSelect');
+  if (!sel) return;
+  const groups = {};
+  Object.entries(AIRCRAFT).forEach(([id, p])=>{
+    const g = p.group || 'Other';
+    if (!groups[g]) groups[g] = [];
+    groups[g].push({ id, label: p.label || id });
+  });
+  sel.innerHTML = '';
+  Object.keys(groups).forEach(g=>{
+    const og = document.createElement('optgroup');
+    og.label = g;
+    groups[g].forEach(item=>{
+      const opt = document.createElement('option');
+      opt.value = item.id;
+      opt.textContent = item.label;
+      og.appendChild(opt);
+    });
+    sel.appendChild(og);
+  });
+  if (activeAircraft && AIRCRAFT[activeAircraft]) sel.value = activeAircraft;
+  else sel.value = 'boeing';
+}
 
 function setMode(m){ st.man = m; sync(true); }
 function toggle(k){ st[k] = st[k] ? 0 : 1; activePhase = ''; sync(true); }
@@ -1315,9 +1369,8 @@ function applyUiLabels(){
   phLand.className   = activePhase === 'land'  ? 'active' : '';
   phNight.className  = activePhase === 'night' ? 'active' : '';
 
-  Object.keys(ACFT_BTNS).forEach(k=>{
-    document.getElementById(ACFT_BTNS[k]).className = (activeAircraft === k) ? 'active' : '';
-  });
+  const acftSel = document.getElementById('acftSelect');
+  if (acftSel && activeAircraft && AIRCRAFT[activeAircraft]) acftSel.value = activeAircraft;
 
   btnSync.className = st.sync ? 'active' : '';
   btnSync.innerText = st.sync ? 'Sync L+R: ON' : 'Sync L+R: OFF';
@@ -1339,9 +1392,7 @@ function applyUiLabels(){
   const msfsLock = !st.man;
   const timingControls = [
     btnSync, btnAlt, btnTim,
-    document.getElementById('acBoeing'), document.getElementById('acAirbus'),
-    document.getElementById('acEmbraer'), document.getElementById('acCessna'),
-    document.getElementById('acComet'), document.getElementById('acBizjet'),
+    document.getElementById('acftSelect'),
     sCnt, sCyc, sPls, bCyc, bPls
   ];
   timingControls.forEach(el=>{
@@ -1354,8 +1405,11 @@ function applyUiLabels(){
   });
   const lockHint = document.getElementById('timingLockHint');
   if (lockHint) {
+    const acftLabel = (activeAircraft && AIRCRAFT[activeAircraft])
+      ? AIRCRAFT[activeAircraft].label
+      : activeAircraft;
     lockHint.textContent = msfsLock
-      ? ('MSFS auto' + (activeAircraft ? (': ' + activeAircraft) : ''))
+      ? ('MSFS auto' + (acftLabel ? (': ' + acftLabel) : ''))
       : '';
   }
   const timingCard = document.getElementById('timingCard');
@@ -1387,7 +1441,8 @@ function flushSync(){
   const q = `/set?man=${st.man}&nav=${st.nav}&bcn=${st.beacon}&str=${st.strobe}`
           + `&sync=${st.sync}&alt=${st.alt}&cnt=${sCnt.value}&mtim=${st.mtim}`
           + `&nl=${bNavL.value}&nr=${bNavR.value}&sl=${bStrL.value}&sr=${bStrR.value}&bc=${bBcn.value}&cap=${bCap.value}`
-          + `&sc=${sCyc.value}&sp=${sPls.value}&bc2=${bCyc.value}&bp=${bPls.value}`;
+          + `&sc=${sCyc.value}&sp=${sPls.value}&bc2=${bCyc.value}&bp=${bPls.value}`
+          + `&acft=${encodeURIComponent(activeAircraft || '')}`;
   const tSend = performance.now();
   fetch(q, { cache: 'no-store' }).then(r=>r.json().catch(()=>({})).then(d=>({d, tRecv: performance.now()}))).then(({d, tRecv})=>{
     if (d && typeof d.now === 'number') applyEspClock(d.now, tSend, tRecv);
@@ -1487,9 +1542,19 @@ function renderLoop(){
 }
 
 function matchAircraftFromConfig(){
+  // Prefer the current library id when several entries share the same timing.
+  if (activeAircraft && AIRCRAFT[activeAircraft]) {
+    const p = AIRCRAFT[activeAircraft];
+    if (st.sync===p.sync && st.alt===p.alt && Number(sCnt.value)===p.cnt
+        && Number(sCyc.value)===p.sc && Number(sPls.value)===p.sp
+        && Number(bCyc.value)===p.bc && Number(bPls.value)===p.bp) {
+      return;
+    }
+  }
   for (const [name, p] of Object.entries(AIRCRAFT)) {
     if (st.sync===p.sync && st.alt===p.alt && Number(sCnt.value)===p.cnt
-        && Number(sCyc.value)===p.sc && Number(bCyc.value)===p.bc && Number(bPls.value)===p.bp) {
+        && Number(sCyc.value)===p.sc && Number(sPls.value)===p.sp
+        && Number(bCyc.value)===p.bc && Number(bPls.value)===p.bp) {
       activeAircraft = name;
       return;
     }
@@ -1520,6 +1585,7 @@ function setLinkOnline(on){
   if (fv && c.fw) fv.textContent = c.fw;
   if (typeof c.lag === 'number') previewLagMs = Math.max(0, Math.min(1000, c.lag|0));
   if (c.acft) activeAircraft = c.acft;
+  else matchAircraftFromConfig();
   window.__ghLocal = c.ghlocal ? 1 : 0;
   window.__ghAutoUpdate = c.ghupd ? 1 : 0;
   const fwMsg = document.getElementById('fwUpdMsg');
@@ -1529,9 +1595,9 @@ function setLinkOnline(on){
     fwMsg.style.color = 'var(--muted)';
   }
   if (fwChk && c.ghlocal) fwChk.title = 'Online checks disabled - turn Local only off in Settings';
-  matchAircraftFromConfig();
+  fillAircraftSelect();
   upd(false);
-}).catch(()=>{ setLinkOnline(false); upd(false); });
+}).catch(()=>{ setLinkOnline(false); fillAircraftSelect(); upd(false); });
 })();
 
 (function(){
@@ -2653,6 +2719,8 @@ void handleState() {
   server.send(200, "application/json", stateJson());
 }
 
+bool applyAircraftPreset(const char* name);
+
 void handleSet() {
   if (server.hasArg("man"))  cfgMan  = server.arg("man").toInt() ? 1 : 0;
   if (server.hasArg("nav"))  cfgNav  = server.arg("nav").toInt() ? 1 : 0;
@@ -2675,6 +2743,17 @@ void handleSet() {
   if (server.hasArg("bc"))   cfgBc   = constrain(server.arg("bc").toInt(), 0, 100);
   if (server.hasArg("cap"))  cfgCap  = constrain(server.arg("cap").toInt(), 30, 100);
   if (server.hasArg("lag"))  cfgLag  = constrain(server.arg("lag").toInt(), 0, 1000);
+  if (server.hasArg("acft")) {
+    String name = server.arg("acft");
+    name.trim();
+    if (name.length() == 0) {
+      cfgAcft[0] = 0;
+    } else if (!applyAircraftPreset(name.c_str())) {
+      // Unknown id: keep timing from query args, remember label if it fits
+      strncpy(cfgAcft, name.c_str(), sizeof(cfgAcft) - 1);
+      cfgAcft[sizeof(cfgAcft) - 1] = 0;
+    }
+  }
 
   flashDirty = true;
   lastChangeMs = millis();
@@ -2695,14 +2774,45 @@ struct AcftPreset {
   int bp;
 };
 
-// Keep in sync with dashboard AIRCRAFT presets in INDEX_HTML
+// Keep in sync with dashboard AIRCRAFT library in INDEX_HTML
 static const AcftPreset ACFT_PRESETS[] = {
-  {"boeing",  1, 0, 1, 1200, 50, 1000, 90},
-  {"airbus",  1, 1, 2, 1100, 45, 1100, 100},
-  {"embraer", 1, 0, 2, 1200, 50, 1000, 90},
-  {"cessna",  0, 0, 1, 1200, 60, 1200, 100},
-  {"comet",   1, 0, 4, 1400, 35, 1100, 90},
-  {"bizjet",  1, 1, 2, 1000, 40, 1000, 80},
+  // Families
+  {"boeing",   1, 0, 1, 1200, 50, 1000, 90},
+  {"airbus",   1, 1, 2, 1100, 45, 1100, 100},
+  {"embraer",  1, 0, 2, 1200, 50, 1000, 90},
+  {"cessna",   0, 0, 1, 1200, 60, 1200, 100},
+  {"comet",    1, 0, 4, 1400, 35, 1100, 90},
+  {"bizjet",   1, 1, 2, 1000, 40, 1000, 80},
+  // Boeing
+  {"b737",     1, 0, 1, 1200, 50, 1000, 90},
+  {"b747",     1, 0, 1, 1250, 55, 1050, 95},
+  {"b757",     1, 0, 1, 1200, 50, 1000, 90},
+  {"b767",     1, 0, 1, 1200, 50, 1000, 90},
+  {"b777",     1, 0, 1, 1150, 50, 1000, 90},
+  {"b787",     1, 0, 1, 1100, 45,  950, 85},
+  // Airbus
+  {"a220",     1, 1, 2, 1150, 45, 1150, 95},
+  {"a320",     1, 1, 2, 1100, 45, 1100, 100},
+  {"a330",     1, 1, 2, 1100, 45, 1100, 100},
+  {"a350",     1, 1, 2, 1050, 40, 1050, 95},
+  {"a380",     1, 1, 2, 1100, 45, 1100, 100},
+  // Regional
+  {"e170",     1, 0, 2, 1200, 50, 1000, 90},
+  {"crj",      1, 0, 2, 1150, 45, 1000, 90},
+  {"dash8",    1, 0, 1, 1200, 55, 1100, 95},
+  {"atr",      1, 0, 1, 1250, 55, 1150, 95},
+  {"md80",     1, 0, 1, 1200, 50, 1000, 90},
+  // Bizjet
+  {"citation", 1, 1, 2, 1000, 40, 1000, 80},
+  {"learjet",  1, 1, 2,  950, 40,  950, 80},
+  {"gulfstrm", 1, 1, 2, 1000, 40, 1000, 85},
+  {"challeng", 1, 1, 2, 1000, 40, 1000, 80},
+  // GA
+  {"c172",     0, 0, 1, 1200, 60, 1200, 100},
+  {"c208",     0, 0, 1, 1250, 60, 1200, 100},
+  {"sr22",     0, 0, 1, 1150, 55, 1150, 95},
+  {"da40",     0, 0, 1, 1200, 55, 1200, 100},
+  {"piper",    0, 0, 1, 1200, 60, 1200, 100},
 };
 
 bool applyAircraftPreset(const char* name) {
